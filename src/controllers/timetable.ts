@@ -7,6 +7,7 @@ import { logActivity } from "../services/activityLog.service.ts";
 import { ActivityAction } from "../models/activityLogs.ts";
 import { inngest } from "../inngest/index.ts";
 import Timetable from "../models/timetable.ts";
+import { inngestUnreachableMessage } from "../inngest/helper.ts";
 
 const objectIdSchema = z
 	.string()
@@ -23,16 +24,6 @@ export const generateTimetableSchema = z.object({
 		periods: z.number().int().positive("periods must be a positive number"),
 	}),
 });
-
-function inngestUnreachableMessage(error: unknown): string | null {
-	if (!(error instanceof Error) || error.message !== "fetch failed") {
-		return null;
-	}
-
-	const cause = error.cause instanceof Error ? error.cause.message : "";
-	const detail = cause ? ` (${cause})` : "";
-	return `Could not reach the Inngest dev server${detail}. Start it with \`pnpm inngest\` in a second terminal, then call this route again.`;
-}
 
 // 1. @desc Generate a Timetable using AI
 // @route   POST /api/timetables/generate

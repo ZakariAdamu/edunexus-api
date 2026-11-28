@@ -6,10 +6,11 @@ import { createCerebras } from "@ai-sdk/cerebras";
 import { generateObject } from "ai";
 import { z } from "zod";
 
-import { inngest } from "./index.ts";
-import Class from "../models/class.ts";
-import User, { UserRole } from "../models/user.ts";
-import Timetable from "../models/timetable.ts";
+import { inngest } from "../index.ts";
+import Class from "../../models/class.ts";
+import User, { UserRole } from "../../models/user.ts";
+import Timetable from "../../models/timetable.ts";
+import { env } from "../../config/env.ts";
 
 interface GenSettings {
 	startTime: string;
@@ -51,7 +52,11 @@ function asId(value: unknown): string {
 	return String(value);
 }
 
-function parseModelList(value?: string): string[] {
+function parseModelList(value?: string | string[]): string[] {
+	if (Array.isArray(value)) {
+		return [...new Set(value.map((model) => model.trim()).filter(Boolean))];
+	}
+
 	return [
 		...new Set(
 			(value ?? "")
@@ -351,18 +356,12 @@ Important:
 				}> = [];
 
 				// Google Gemini
-				if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+				if (env.googleGenerativeAiApiKey) {
 					const google = createGoogleGenerativeAI({
-						apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+						apiKey: env.googleGenerativeAiApiKey,
 					});
 
-					const models = parseModelList(
-						process.env.GOOGLE_GENERATIVE_AI_MODELS ??
-							process.env.GOOGLE_GENERATIVE_AI_MODEL ??
-							"gemini-3.8-flash",
-					);
-
-					for (const model of models) {
+					for (const model of parseModelList(env.googleGenerativeAiModels)) {
 						candidates.push({
 							provider: "Google",
 							model,
@@ -380,12 +379,10 @@ Important:
 				}
 
 				// Groq
-				if (process.env.GROQ_API_KEY) {
-					const groq = createGroq({
-						apiKey: process.env.GROQ_API_KEY,
-					});
+				if (env.groqApiKey) {
+					const groq = createGroq({ apiKey: env.groqApiKey });
 
-					for (const model of parseModelList(process.env.GROQ_MODELS)) {
+					for (const model of parseModelList(env.groqModels)) {
 						candidates.push({
 							provider: "Groq",
 							model,
@@ -403,12 +400,10 @@ Important:
 				}
 
 				// OpenRouter
-				if (process.env.OPENROUTER_API_KEY) {
-					const openrouter = createOpenRouter({
-						apiKey: process.env.OPENROUTER_API_KEY,
-					});
+				if (env.openRouterApiKey) {
+					const openrouter = createOpenRouter({ apiKey: env.openRouterApiKey });
 
-					for (const model of parseModelList(process.env.OPENROUTER_MODELS)) {
+					for (const model of parseModelList(env.openRouterModels)) {
 						candidates.push({
 							provider: "OpenRouter",
 							model,
@@ -426,12 +421,10 @@ Important:
 				}
 
 				// Cerebras
-				if (process.env.CEREBRAS_API_KEY) {
-					const cerebras = createCerebras({
-						apiKey: process.env.CEREBRAS_API_KEY,
-					});
+				if (env.cerebrasApiKey) {
+					const cerebras = createCerebras({ apiKey: env.cerebrasApiKey });
 
-					for (const model of parseModelList(process.env.CEREBRAS_MODELS)) {
+					for (const model of parseModelList(env.cerebrasModels)) {
 						candidates.push({
 							provider: "Cerebras",
 							model,
@@ -532,7 +525,7 @@ Important:
 				{
 					class: classObjectId,
 					academicYear: academicYearId,
-					schedule: aiSchedule.schedule, 
+					schedule: aiSchedule.schedule,
 				},
 				{
 					upsert: true,
@@ -554,7 +547,7 @@ Important:
 
 		return {
 			message: "Timetable generated successfully",
-			...saved, 
+			...saved,
 		};
 	},
 );

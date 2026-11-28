@@ -16,7 +16,10 @@ export interface IExam extends Document {
 	class: mongoose.Types.ObjectId;
 	teacher: mongoose.Types.ObjectId;
 	duration: number; // in minutes
-	questions: IQuestion;
+	questions: IQuestion[];
+	topic: string;
+	difficulty: string;
+	count: number;
 	dueDate: Date;
 	isActive: boolean;
 }
@@ -49,6 +52,22 @@ const examSchema = new Schema(
 		dueDate: {
 			type: Date,
 			required: true,
+		},
+		topic: {
+			type: String,
+			required: true,
+			trim: true,
+		},
+		difficulty: {
+			type: String,
+			enum: ["Easy", "Medium", "Hard"],
+			default: "Medium",
+		},
+		count: {
+			type: Number,
+			min: 1,
+			max: 50,
+			default: 10,
 		},
 		isActive: {
 			type: Boolean,
