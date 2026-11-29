@@ -23,6 +23,17 @@ const envSchema = z.object({
 	CORS_ORIGINS: z.string().optional(),
 	COOKIE_DOMAIN: z.string().optional(),
 	EDUNEXUS_BREVO_API_KEY: z.string(),
+	GOOGLE_GENERATIVE_AI_API_KEY: z.string().optional(),
+	GROQ_API_KEY: z.string().optional(),
+	OPENROUTER_API_KEY: z.string().optional(),
+	CEREBRAS_API_KEY: z.string().optional(),
+	GOOGLE_GENERATIVE_AI_MODELS: z
+		.string()
+		.optional()
+		.default("gemini-3.8-flash"),
+	GROQ_MODELS: z.string().optional(),
+	OPENROUTER_MODELS: z.string().optional(),
+	CEREBRAS_MODELS: z.string().optional(),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
@@ -73,6 +84,14 @@ export const env = {
 		envValues.FRONTEND_PROD_URL,
 	]),
 	cookieDomain: envValues.COOKIE_DOMAIN,
+	googleGenerativeAiApiKey: envValues.GOOGLE_GENERATIVE_AI_API_KEY,
+	groqApiKey: envValues.GROQ_API_KEY,
+	openRouterApiKey: envValues.OPENROUTER_API_KEY,
+	cerebrasApiKey: envValues.CEREBRAS_API_KEY,
+	googleGenerativeAiModels: parseOrigins(envValues.GOOGLE_GENERATIVE_AI_MODELS),
+	groqModels: parseOrigins(envValues.GROQ_MODELS),
+	openRouterModels: parseOrigins(envValues.OPENROUTER_MODELS),
+	cerebrasModels: parseOrigins(envValues.CEREBRAS_MODELS),
 };
 
 export const hasMongoDbUri = env.mongoDbUri.length > 0;

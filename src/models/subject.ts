@@ -6,6 +6,7 @@ export interface ISubject extends Document {
 	code: string; // "MATH101", "ENG202", etc.
 	teacher?: mongoose.Types.ObjectId[]; // Array of references to the User model (teachers) who teach this subject
 	isActive: boolean; // Indicates if the subject is currently active
+	student?: mongoose.Types.ObjectId[]; // Array of references to the User model (students) enrolled in this subject
 }
 
 const subjectSchema = new Schema<ISubject>(
@@ -30,6 +31,11 @@ const subjectSchema = new Schema<ISubject>(
 			type: Boolean,
 			required: false,
 			default: true,
+		},
+		student: {
+			type: [mongoose.Types.ObjectId],
+			ref: "User",
+			required: false,
 		},
 	},
 	{
