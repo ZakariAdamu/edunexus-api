@@ -245,12 +245,12 @@ export const getExamById = async (req: AuthRequest, res: Response) => {
 
 export const toggleExamStatus = async (req: AuthRequest, res: Response) => {
 	try {
-		if (!req.user) {
+		const user = req.user;
+		if (!user) {
 			return sendError(res, 401, "Authentication required");
 		}
 
 		const examId = req.params.id;
-		const user = req.user;
 
 		const exam = await Exam.findById(examId);
 
@@ -273,7 +273,7 @@ export const toggleExamStatus = async (req: AuthRequest, res: Response) => {
 		exam.isActive = !exam.isActive;
 		await exam.save();
 		await logActivity({
-			userId: req.user._id,
+			userId: user._id,
 			action: ActivityAction.UPDATE_EXAM,
 			description: `Toggled exam status to ${
 				exam.isActive ? "Active" : "Inactive"

@@ -18,6 +18,7 @@ export interface IUser extends Document {
 	role: UserRole;
 	isActive?: boolean;
 	studentClass?: mongoose.Types.ObjectId;
+	studentSubjects?: mongoose.Types.ObjectId[];
 	teacherSubjects?: mongoose.Types.ObjectId[];
 	isVerified?: boolean;
 	matchPassword: (enteredPassword: string) => Promise<boolean>;
@@ -47,6 +48,10 @@ const UserSchema: Schema<IUser> = new Schema(
 			type: mongoose.Schema.Types.ObjectId,
 			ref: "Class",
 			default: null,
+		},
+		studentSubjects: {
+			type: [mongoose.Schema.Types.ObjectId],
+			default: [],
 		},
 		teacherSubjects: {
 			type: [mongoose.Schema.Types.ObjectId],

@@ -32,6 +32,7 @@ import { generateTimeTable } from "./inngest/functions/generateTimetable.ts";
 import { generateExams } from "./inngest/functions/generateExams.ts";
 import { timetableRoutes } from "./routes/timetable.ts";
 import { examRoutes } from "./routes/exam.ts";
+import dashboardRoutes from "./routes/dashboard.ts";
 
 export function createApp() {
 	const app = express();
@@ -146,6 +147,7 @@ export function createApp() {
 	app.use("/api/subjects", subjectRoutes);
 	app.use("/api/timetables", timetableRoutes);
 	app.use("/api/exams", examRoutes);
+	app.use("/api/dashboard", dashboardRoutes);
 
 	// Set up the "/api/inngest" (recommended) routes with the serve handler
 	app.use(
