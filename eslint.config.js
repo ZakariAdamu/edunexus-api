@@ -21,6 +21,7 @@ export default tseslint.config(
 	...tseslint.configs.recommended,
 
 	{
+		files: ["src/**/*.ts"],
 		languageOptions: {
 			parserOptions: {
 				project: "./tsconfig.json",
@@ -47,6 +48,15 @@ export default tseslint.config(
 			"prefer-const": "error",
 			"no-var": "error",
 			eqeqeq: "error",
+		},
+	},
+	{
+		files: ["tests/**/*.ts", "vitest.config.ts"],
+		languageOptions: {
+			parserOptions: {
+				project: "./tsconfig.test.json",
+				tsconfigRootDir: import.meta.dirname,
+			},
 		},
 	},
 );

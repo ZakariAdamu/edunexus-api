@@ -6,6 +6,7 @@ import {
 	loginUser,
 	logoutUser,
 	registerUser,
+	refreshAuth,
 	resendVerificationCode,
 	updateUser,
 	verifyEmail,
@@ -36,6 +37,9 @@ userRoutes.post("/login", loginUser);
 
 // Authenticated logout endpoint.
 userRoutes.post("/logout", protect, logoutUser);
+
+// Public refresh endpoint.
+userRoutes.post("/refresh", refreshAuth);
 
 // update user endpoint. Only Admins and Teachers can update users.
 userRoutes.patch(
@@ -70,3 +74,5 @@ userRoutes.get(
 	authorize([UserRole.ADMIN, UserRole.TEACHER]),
 	getAllUsers,
 );
+
+//# sourceMappingURL=userRoutes.js.map

@@ -33,6 +33,9 @@ import { generateExams } from "./inngest/functions/generateExams.ts";
 import { timetableRoutes } from "./routes/timetable.ts";
 import { examRoutes } from "./routes/exam.ts";
 import dashboardRoutes from "./routes/dashboard.ts";
+import fs from "node:fs";
+import path from "node:path";
+import swaggerUi from "swagger-ui-express";
 
 export function createApp() {
 	const app = express();
@@ -155,20 +158,23 @@ export function createApp() {
 		serve({ client: inngest, functions: [generateTimeTable, generateExams] }),
 	);
 
-	// ====================== API Docs (Swagger UI) ======================
-	// try {
-	// 	const openapiPath = path.resolve(process.cwd(), "openapi", "openapi.json");
-	// 	if (fs.existsSync(openapiPath)) {
-	// 		const spec = JSON.parse(fs.readFileSync(openapiPath, "utf-8"));
-	// 		app.use(
-	// 			"/docs",
-	// 			swaggerUi.serve,
-	// 			swaggerUi.setup(spec, { explorer: true }),
-	// 		);
-	// 	}
-	// } catch (err) {
-	// 	console.warn("Could not mount API docs:", err);
-	// }
+	// ====================== API Documentation ======================
+	try {
+		const openapiPath = path.resolve(process.cwd(), "openapi", "openapi.json");
+		if (fs.existsSync(openapiPath)) {
+			const spec = JSON.parse(fs.readFileSync(openapiPath, "utf-8"));
+			app.get("/openapi/openapi.json", (_req: Request, res: Response) => {
+				res.json(spec);
+			});
+			app.use(
+				"/docs",
+				swaggerUi.serve,
+				swaggerUi.setup(spec, { explorer: true }),
+			);
+		}
+	} catch (error) {
+		console.warn("Could not mount API documentation:", error);
+	}
 
 	// ====================== Catch-all 404 HANDLER ======================
 	app.use((_req: Request, res: Response) => {
