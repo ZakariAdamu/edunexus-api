@@ -1,0 +1,228 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import request from "supertest";
+
+const mocks = vi.hoisted(() => ({
+	findUserById: vi.fn(),
+	findOneUser: vi.fn(),
+	findOneClass: vi.fn(),
+	createClass: vi.fn(),
+	logActivity: vi.fn(),
+	inngestSend: vi.fn(),
+	verifyToken: vi.fn(),
+}));
+
+vi.mock("../src/config/env.ts", () => ({
+	hasMongoDbUri: true,
+	env: {
+		nodeEnv: "test",
+		port: 5000,
+		host: "localhost",
+		projectName: "EduNexus",
+		allowedOrigins: ["http://localhost:3000"],
+		mongoDbUri: "mongodb://127.0.0.1:27017/edunexus_test",
+		jwtSecret: "test-secret",
+		jwtRefreshSecret: "test-refresh-secret",
+		jwtAccessExpiresIn: "15m",
+		jwtRefreshExpiresIn: "7d",
+		cookieDomain: undefined,
+		mongoRetries: 0,
+		mongoRetryDelayMs: 0,
+	},
+}));
+
+vi.mock("../src/utils/jwt.ts", () => ({
+	ACCESS_TOKEN_COOKIE: "accessToken",
+	REFRESH_TOKEN_COOKIE: "refreshToken",
+	LEGACY_TOKEN_COOKIE: "jwtToken",
+	extractCookieToken: (cookies: Record<string, unknown>, name: string) => {
+		const value = cookies[name];
+		return typeof value === "string" ? value : null;
+	},
+	verifyToken: mocks.verifyToken,
+	createAuthTokens: vi.fn(() => ({
+		accessToken: "access",
+		refreshToken: "refresh",
+	})),
+	setAuthCookies: vi.fn(),
+	clearAuthCookies: vi.fn(),
+}));
+
+vi.mock("../src/models/user.ts", () => {
+	class MockUser {
+		_id = "507f1f77bcf86cd799439011";
+	}
+	const MockUserModel = Object.assign(MockUser, {
+		findById: mocks.findUserById,
+		findOne: mocks.findOneUser,
+		countDocuments: vi.fn().mockResolvedValue(0),
+		find: vi.fn().mockReturnValue({ populate: vi.fn().mockResolvedValue([]) }),
+	});
+	return {
+		default: MockUserModel,
+		UserRole: {
+			ADMIN: "admin",
+			TEACHER: "teacher",
+			STUDENT: "student",
+			PARENT: "parent",
+		},
+	};
+});
+
+vi.mock("../src/models/class.ts", () => ({
+	default: {
+		findOne: mocks.findOneClass,
+		create: mocks.createClass,
+		countDocuments: vi.fn().mockResolvedValue(0),
+		find: vi.fn().mockReturnValue({ populate: vi.fn().mockResolvedValue([]) }),
+	},
+}));
+
+vi.mock("../src/services/activityLog.service.ts", () => ({
+	logActivity: mocks.logActivity,
+}));
+
+vi.mock("../src/services/email.service.ts", () => ({
+	transporter: { verify: vi.fn((callback) => callback(null)) },
+	sendVerificationEmail: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("../src/inngest/index.ts", () => ({
+	inngest: { send: mocks.inngestSend },
+}));
+
+vi.mock("../src/inngest/functions/generateTimetable.ts", () => ({
+	generateTimeTable: { id: "generate-timetable" },
+}));
+
+vi.mock("../src/inngest/functions/generateExams.ts", () => ({
+	generateExams: { id: "generate-exam" },
+}));
+
+vi.mock("inngest/express", () => ({
+	serve: vi.fn(
+		() => (_req: unknown, _res: unknown, next: () => void) => next(),
+	),
+}));
+
+import { createApp } from "../src/app.ts";
+
+const app = createApp();
+
+function authenticatedAdminCookie() {
+	mocks.verifyToken.mockReturnValue({
+		sub: "507f1f77bcf86cd799439011",
+		tokenType: "access",
+	});
+	mocks.findUserById.mockReturnValue({
+		select: vi.fn().mockResolvedValue({
+			_id: "507f1f77bcf86cd799439011",
+			name: "Test Admin",
+			role: "admin",
+		}),
+	});
+	return ["accessToken=valid-token"];
+}
+
+describe("EduNexus critical API behavior", () => {
+	beforeEach(() => {
+		mocks.verifyToken.mockReset();
+		mocks.findUserById.mockReset();
+		mocks.findOneUser.mockReset();
+		mocks.findOneClass.mockReset();
+		mocks.createClass.mockReset();
+		mocks.logActivity.mockReset().mockResolvedValue(undefined);
+		mocks.inngestSend.mockReset().mockResolvedValue(undefined);
+	});
+
+	it("rejects protected and insufficient-role requests", async () => {
+		await request(app).post("/api/classes").send({}).expect(401);
+
+		mocks.verifyToken.mockReturnValue({
+			sub: "507f1f77bcf86cd799439012",
+			tokenType: "access",
+		});
+		mocks.findUserById.mockReturnValue({
+			select: vi.fn().mockResolvedValue({
+				_id: "507f1f77bcf86cd799439012",
+				name: "Test Student",
+				role: "student",
+			}),
+		});
+
+		await request(app)
+			.post("/api/classes")
+			.set("Cookie", "accessToken=valid-token")
+			.send({ name: "Student Attempt" })
+			.expect(403);
+	});
+
+	it("rejects invalid user registration payloads", async () => {
+		authenticatedAdminCookie();
+
+		const response = await request(app)
+			.post("/api/users/register")
+			.set("Cookie", "accessToken=valid-token")
+			.send({
+				name: "",
+				email: "not-an-email",
+				password: "short",
+				confirmPassword: "different",
+				role: "student",
+			})
+			.expect(400);
+
+		expect(response.body.status).toBe("error");
+		expect(response.body.message).toBe("Validation error");
+	});
+
+	it("creates a valid class for an authenticated admin", async () => {
+		authenticatedAdminCookie();
+		mocks.findOneClass.mockResolvedValue(null);
+		mocks.createClass.mockResolvedValue({
+			_id: "507f1f77bcf86cd799439013",
+			name: "Grade 10 A",
+			academicYear: "507f1f77bcf86cd799439014",
+			capacity: 30,
+		});
+
+		const response = await request(app)
+			.post("/api/classes")
+			.set("Cookie", "accessToken=valid-token")
+			.send({
+				name: "Grade 10 A",
+				academicYear: "507f1f77bcf86cd799439014",
+				subjects: [],
+				students: [],
+				capacity: 30,
+			})
+			.expect(201);
+
+		expect(response.body.status).toBe("success");
+		expect(response.body.data.name).toBe("Grade 10 A");
+		expect(mocks.createClass).toHaveBeenCalledOnce();
+	});
+
+	it("dispatches timetable generation without calling external AI services", async () => {
+		authenticatedAdminCookie();
+
+		const response = await request(app)
+			.post("/api/timetables/generate")
+			.set("Cookie", "accessToken=valid-token")
+			.send({
+				classId: "507f1f77bcf86cd799439013",
+				academicYear: "507f1f77bcf86cd799439014",
+				settings: { startTime: "08:00", endTime: "15:00", periods: 7 },
+			})
+			.expect(200);
+
+		expect(response.body.status).toBe("success");
+		expect(mocks.inngestSend).toHaveBeenCalledWith({
+			name: "generate/timetable",
+			data: {
+				classId: "507f1f77bcf86cd799439013",
+				academicYear: "507f1f77bcf86cd799439014",
+				settings: { startTime: "08:00", endTime: "15:00", periods: 7 },
+			},
+		});
+	});
+});

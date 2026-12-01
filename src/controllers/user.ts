@@ -5,7 +5,10 @@ import type { AuthRequest } from "../middleware/auth.ts";
 import {
 	clearAuthCookies,
 	createAuthTokens,
+	extractCookieToken,
+	REFRESH_TOKEN_COOKIE,
 	setAuthCookies,
+	verifyToken,
 } from "../utils/jwt.ts";
 import * as z from "zod";
 import { logActivity } from "../services/activityLog.service.ts";
@@ -267,7 +270,44 @@ export async function loginUser(req: Request, res: Response) {
 	}
 }
 
-// 5. ============== User Logout ===================
+// 5. ====================== REFRESH ======================
+export async function refreshAuth(req: Request, res: Response) {
+	try {
+		const refreshToken = extractCookieToken(
+			req.cookies as Record<string, unknown>,
+			REFRESH_TOKEN_COOKIE,
+		);
+
+		if (!refreshToken) {
+			clearAuthCookies(res);
+			return sendError(res, 401, "Refresh token is missing");
+		}
+
+		const decoded = verifyToken(refreshToken, "refresh");
+		const user = await User.findById(decoded.sub);
+
+		if (!user) {
+			clearAuthCookies(res);
+			return sendError(res, 401, "User not found");
+		}
+		if (!user.isActive) {
+			clearAuthCookies(res);
+			return sendError(res, 403, "User account is inactive");
+		}
+
+		const tokens = createAuthTokens(user._id.toString());
+		setAuthCookies(res, tokens.accessToken, tokens.refreshToken);
+
+		return sendSuccess(res, 200, "Authentication refreshed successfully", {
+			accessToken: tokens.accessToken,
+		});
+	} catch {
+		clearAuthCookies(res);
+		return sendError(res, 401, "Invalid or expired refresh token");
+	}
+}
+
+// 6. ============== User Logout ===================
 
 export async function logoutUser(req: AuthRequest, res: Response) {
 	try {
@@ -290,7 +330,7 @@ export async function logoutUser(req: AuthRequest, res: Response) {
 	}
 }
 
-// 6. ================ Update User ========================
+// 7. ================ Update User ========================
 
 // @desc      Update user (Admin)
 // @route     PUT /api/users/:id
@@ -353,7 +393,7 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
 	}
 };
 
-// 7. ================ Delete User ========================
+// 8. ================ Delete User ========================
 
 export const deleteUser = async (req: AuthRequest, res: Response) => {
 	try {
@@ -396,7 +436,7 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
 	}
 };
 
-// 8. ================ Get User ========================
+// 9. ================ Get User ========================
 
 export const getUser = async (req: AuthRequest, res: Response) => {
 	try {
@@ -426,7 +466,7 @@ export const getUser = async (req: AuthRequest, res: Response) => {
 	}
 };
 
-// 9. ================ Get All Users ========================
+// 10. ================ Get All Users ========================
 
 export const getAllUsers = async (req: AuthRequest, res: Response) => {
 	try {
