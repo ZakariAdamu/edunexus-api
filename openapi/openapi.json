@@ -42,10 +42,48 @@
 				"tags": ["Users"],
 				"summary": "Register a user",
 				"security": [{ "cookieAuth": [] }],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/RegisterUserRequest" },
+							"example": {
+								"name": "Alex Morgan",
+								"email": "alex.morgan@example.com",
+								"password": "Example123!",
+								"confirmPassword": "Example123!",
+								"role": "student",
+								"studentClass": "507f1f77bcf86cd799439013",
+								"isActive": true
+							}
+						}
+					}
+				},
 				"responses": {
-					"201": { "description": "User registered" },
-					"401": { "description": "Unauthorized" },
-					"403": { "description": "Forbidden" }
+					"201": {
+						"description": "User registered",
+						"content": {
+							"application/json": {
+								"example": {
+									"status": "success",
+									"message": "User signed up. Please verify your email.",
+									"data": {
+										"user": {
+											"id": "507f1f77bcf86cd799439011",
+											"name": "Alex Morgan",
+											"email": "alex.morgan@example.com",
+											"role": "student"
+										}
+									}
+								}
+							}
+						}
+					},
+					"400": { "$ref": "#/components/responses/ValidationError" },
+					"401": { "$ref": "#/components/responses/Unauthorized" },
+					"403": { "$ref": "#/components/responses/Forbidden" },
+					"409": { "$ref": "#/components/responses/Conflict" },
+					"500": { "$ref": "#/components/responses/ServerError" }
 				}
 			}
 		},
@@ -53,15 +91,65 @@
 			"post": {
 				"tags": ["Users"],
 				"summary": "Verify email using a code",
-				"responses": { "200": { "description": "Email verified" } }
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/VerifyEmailRequest" },
+							"example": { "email": "alex.morgan@example.com", "code": "4821" }
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Email verified",
+						"content": {
+							"application/json": {
+								"example": {
+									"status": "success",
+									"message": "Email verified successfully. You can now log in.",
+									"data": null
+								}
+							}
+						}
+					},
+					"400": { "$ref": "#/components/responses/ValidationError" },
+					"404": { "$ref": "#/components/responses/NotFound" },
+					"422": { "$ref": "#/components/responses/ValidationError" }
+				}
 			}
 		},
 		"/api/users/resend-verification-code": {
 			"post": {
 				"tags": ["Users"],
 				"summary": "Resend verification code",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ResendVerificationRequest"
+							},
+							"example": { "email": "alex.morgan@example.com" }
+						}
+					}
+				},
 				"responses": {
-					"200": { "description": "Code sent or resend requested" }
+					"200": {
+						"description": "Verification code resent",
+						"content": {
+							"application/json": {
+								"example": {
+									"status": "success",
+									"message": "Verification code resent",
+									"data": null
+								}
+							}
+						}
+					},
+					"404": { "$ref": "#/components/responses/NotFound" },
+					"422": { "$ref": "#/components/responses/ValidationError" },
+					"500": { "$ref": "#/components/responses/ServerError" }
 				}
 			}
 		},
@@ -69,9 +157,48 @@
 			"post": {
 				"tags": ["Users"],
 				"summary": "Login and set authentication cookies",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/LoginRequest" },
+							"example": {
+								"email": "alex.morgan@example.com",
+								"password": "Example123!"
+							}
+						}
+					}
+				},
 				"responses": {
-					"200": { "description": "Login successful" },
-					"401": { "description": "Invalid credentials" }
+					"200": {
+						"description": "Login successful; accessToken and refreshToken cookies are set",
+						"headers": {
+							"Set-Cookie": {
+								"description": "Sets accessToken, refreshToken, and legacy jwtToken HTTP-only cookies."
+							}
+						},
+						"content": {
+							"application/json": {
+								"example": {
+									"status": "success",
+									"message": "Logged in successfully",
+									"data": {
+										"user": {
+											"_id": "507f1f77bcf86cd799439011",
+											"name": "Alex Morgan",
+											"email": "alex.morgan@example.com",
+											"role": "student"
+										},
+										"accessToken": "<access-token>"
+									}
+								}
+							}
+						}
+					},
+					"400": { "$ref": "#/components/responses/ValidationError" },
+					"401": { "$ref": "#/components/responses/Unauthorized" },
+					"403": { "$ref": "#/components/responses/Forbidden" },
+					"500": { "$ref": "#/components/responses/ServerError" }
 				}
 			}
 		},
@@ -87,9 +214,27 @@
 			"post": {
 				"tags": ["Users"],
 				"summary": "Rotate authentication cookies using the refresh cookie",
+				"security": [{ "refreshCookieAuth": [] }],
 				"responses": {
-					"200": { "description": "Access and refresh cookies renewed" },
-					"401": { "description": "Missing or invalid refresh token" }
+					"200": {
+						"description": "New access and refresh cookies were set",
+						"headers": {
+							"Set-Cookie": {
+								"description": "Rotates accessToken and refreshToken cookies."
+							}
+						},
+						"content": {
+							"application/json": {
+								"example": {
+									"status": "success",
+									"message": "Authentication refreshed successfully",
+									"data": { "accessToken": "<access-token>" }
+								}
+							}
+						}
+					},
+					"401": { "$ref": "#/components/responses/Unauthorized" },
+					"403": { "$ref": "#/components/responses/Forbidden" }
 				}
 			}
 		},
@@ -98,6 +243,35 @@
 				"tags": ["Users"],
 				"summary": "List users",
 				"security": [{ "cookieAuth": [] }],
+				"parameters": [
+					{
+						"name": "page",
+						"in": "query",
+						"schema": { "type": "integer", "minimum": 1, "default": 1 },
+						"description": "One-based page number."
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"schema": { "type": "integer", "minimum": 1, "default": 10 },
+						"description": "Maximum users to return."
+					},
+					{
+						"name": "role",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": ["admin", "teacher", "student", "parent"]
+						},
+						"description": "Filter by exact role."
+					},
+					{
+						"name": "search",
+						"in": "query",
+						"schema": { "type": "string" },
+						"description": "Case-insensitive partial match for name or email."
+					}
+				],
 				"responses": { "200": { "description": "Users returned" } }
 			}
 		},
@@ -119,14 +293,73 @@
 			"patch": {
 				"tags": ["Users"],
 				"summary": "Update a user",
+				"description": "Requires the admin or teacher role. At least one field must be supplied.",
 				"security": [{ "cookieAuth": [] }],
-				"responses": { "200": { "description": "User updated" } }
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/UpdateUserRequest" },
+							"example": {
+								"name": "Alex Morgan",
+								"role": "student",
+								"isActive": true
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "User updated",
+						"content": {
+							"application/json": {
+								"example": {
+									"status": "success",
+									"message": "User updated successfully",
+									"data": {
+										"_id": "507f1f77bcf86cd799439011",
+										"name": "Alex Morgan",
+										"email": "alex.morgan@example.com",
+										"role": "student",
+										"isActive": true
+									}
+								}
+							}
+						}
+					},
+					"400": { "$ref": "#/components/responses/ValidationError" },
+					"401": { "$ref": "#/components/responses/Unauthorized" },
+					"403": { "$ref": "#/components/responses/Forbidden" },
+					"404": { "$ref": "#/components/responses/NotFound" },
+					"409": { "$ref": "#/components/responses/Conflict" },
+					"422": { "$ref": "#/components/responses/ValidationError" },
+					"500": { "$ref": "#/components/responses/ServerError" }
+				}
 			},
 			"delete": {
 				"tags": ["Users"],
 				"summary": "Delete a user",
+				"description": "Requires the admin or teacher role.",
 				"security": [{ "cookieAuth": [] }],
-				"responses": { "200": { "description": "User deleted" } }
+				"responses": {
+					"200": {
+						"description": "User deleted",
+						"content": {
+							"application/json": {
+								"example": {
+									"status": "success",
+									"message": "User Alex Morgan deleted successfully",
+									"data": null
+								}
+							}
+						}
+					},
+					"400": { "$ref": "#/components/responses/ValidationError" },
+					"401": { "$ref": "#/components/responses/Unauthorized" },
+					"403": { "$ref": "#/components/responses/Forbidden" },
+					"404": { "$ref": "#/components/responses/NotFound" },
+					"500": { "$ref": "#/components/responses/ServerError" }
+				}
 			}
 		},
 		"/api/academic-years": {
@@ -134,12 +367,46 @@
 				"tags": ["Academic Years"],
 				"summary": "List academic years",
 				"security": [{ "cookieAuth": [] }],
+				"parameters": [
+					{
+						"name": "page",
+						"in": "query",
+						"schema": { "type": "integer", "minimum": 1, "default": 1 }
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"schema": { "type": "integer", "minimum": 1, "default": 10 }
+					},
+					{
+						"name": "search",
+						"in": "query",
+						"schema": { "type": "string" },
+						"description": "Case-insensitive academic-year name search."
+					}
+				],
 				"responses": { "200": { "description": "Academic years returned" } }
 			},
 			"post": {
 				"tags": ["Academic Years"],
 				"summary": "Create an academic year",
 				"security": [{ "cookieAuth": [] }],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateAcademicYearRequest"
+							},
+							"example": {
+								"name": "2026-2027",
+								"fromYear": "2026-09-01",
+								"toYear": "2027-06-30",
+								"isCurrent": true
+							}
+						}
+					}
+				},
 				"responses": { "201": { "description": "Academic year created" } }
 			}
 		},
@@ -172,6 +439,22 @@
 				"tags": ["Academic Years"],
 				"summary": "Update an academic year",
 				"security": [{ "cookieAuth": [] }],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateAcademicYearRequest"
+							},
+							"example": {
+								"name": "2026-2027",
+								"fromYear": "2026-09-01T00:00:00.000Z",
+								"toYear": "2027-06-30T00:00:00.000Z",
+								"isCurrent": true
+							}
+						}
+					}
+				},
 				"responses": { "200": { "description": "Academic year updated" } }
 			},
 			"delete": {
@@ -186,12 +469,46 @@
 				"tags": ["Classes"],
 				"summary": "List classes",
 				"security": [{ "cookieAuth": [] }],
+				"parameters": [
+					{
+						"name": "page",
+						"in": "query",
+						"schema": { "type": "integer", "minimum": 1, "default": 1 }
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"schema": { "type": "integer", "minimum": 1, "default": 10 }
+					},
+					{
+						"name": "search",
+						"in": "query",
+						"schema": { "type": "string" },
+						"description": "Case-insensitive class-name search."
+					}
+				],
 				"responses": { "200": { "description": "Classes returned" } }
 			},
 			"post": {
 				"tags": ["Classes"],
 				"summary": "Create a class",
 				"security": [{ "cookieAuth": [] }],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/CreateClassRequest" },
+							"example": {
+								"name": "Grade 10 A",
+								"academicYear": "507f1f77bcf86cd799439012",
+								"classTeacher": "507f1f77bcf86cd799439010",
+								"subjects": ["507f1f77bcf86cd799439013"],
+								"students": [],
+								"capacity": 30
+							}
+						}
+					}
+				},
 				"responses": { "201": { "description": "Class created" } }
 			}
 		},
@@ -214,6 +531,22 @@
 				"tags": ["Classes"],
 				"summary": "Update a class",
 				"security": [{ "cookieAuth": [] }],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/UpdateClassRequest" },
+							"example": {
+								"name": "Grade 10 A",
+								"academicYear": "507f1f77bcf86cd799439012",
+								"classTeacher": "507f1f77bcf86cd799439010",
+								"subjects": ["507f1f77bcf86cd799439013"],
+								"students": [],
+								"capacity": 30
+							}
+						}
+					}
+				},
 				"responses": { "200": { "description": "Class updated" } }
 			},
 			"delete": {
@@ -228,12 +561,44 @@
 				"tags": ["Subjects"],
 				"summary": "List subjects",
 				"security": [{ "cookieAuth": [] }],
+				"parameters": [
+					{
+						"name": "page",
+						"in": "query",
+						"schema": { "type": "integer", "minimum": 1, "default": 1 }
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"schema": { "type": "integer", "minimum": 1, "default": 10 }
+					},
+					{
+						"name": "search",
+						"in": "query",
+						"schema": { "type": "string" },
+						"description": "Case-insensitive subject-name search."
+					}
+				],
 				"responses": { "200": { "description": "Subjects returned" } }
 			},
 			"post": {
 				"tags": ["Subjects"],
 				"summary": "Create a subject",
 				"security": [{ "cookieAuth": [] }],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/CreateSubjectRequest" },
+							"example": {
+								"name": "Mathematics",
+								"code": "MATH101",
+								"teacher": ["507f1f77bcf86cd799439010"],
+								"isActive": true
+							}
+						}
+					}
+				},
 				"responses": { "201": { "description": "Subject created" } }
 			}
 		},
@@ -256,7 +621,26 @@
 				"tags": ["Subjects"],
 				"summary": "Update a subject",
 				"security": [{ "cookieAuth": [] }],
-				"responses": { "200": { "description": "Subject updated" } }
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/UpdateSubjectRequest" },
+							"example": {
+								"name": "Mathematics",
+								"code": "MATH101",
+								"teacher": ["507f1f77bcf86cd799439010"],
+								"isActive": true
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": { "description": "Subject updated" },
+					"401": { "$ref": "#/components/responses/Unauthorized" },
+					"404": { "$ref": "#/components/responses/NotFound" },
+					"500": { "$ref": "#/components/responses/ServerError" }
+				}
 			},
 			"delete": {
 				"tags": ["Subjects"],
@@ -270,7 +654,59 @@
 				"tags": ["Timetables"],
 				"summary": "Trigger AI timetable generation",
 				"security": [{ "cookieAuth": [] }],
-				"responses": { "200": { "description": "Generation triggered" } }
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/GenerateTimetableRequest"
+							},
+							"example": {
+								"classId": "507f1f77bcf86cd799439013",
+								"academicYear": "507f1f77bcf86cd799439012",
+								"settings": {
+									"startTime": "08:00",
+									"endTime": "15:00",
+									"periods": 7
+								}
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Timetable generation event dispatched",
+						"content": {
+							"application/json": {
+								"example": {
+									"status": "success",
+									"message": "Timetable generation initiated successfully",
+									"data": {
+										"classId": "507f1f77bcf86cd799439013",
+										"academicYear": "507f1f77bcf86cd799439012",
+										"settings": {
+											"startTime": "08:00",
+											"endTime": "15:00",
+											"periods": 7
+										}
+									}
+								}
+							}
+						}
+					},
+					"400": { "$ref": "#/components/responses/ValidationError" },
+					"401": { "$ref": "#/components/responses/Unauthorized" },
+					"403": { "$ref": "#/components/responses/Forbidden" },
+					"503": {
+						"description": "Inngest is unreachable.",
+						"content": {
+							"application/json": {
+								"schema": { "$ref": "#/components/schemas/ErrorResponse" }
+							}
+						}
+					},
+					"500": { "$ref": "#/components/responses/ServerError" }
+				}
 			}
 		},
 		"/api/timetables": {
@@ -308,7 +744,51 @@
 				"tags": ["Exams"],
 				"summary": "Trigger AI exam generation",
 				"security": [{ "cookieAuth": [] }],
-				"responses": { "200": { "description": "Generation triggered" } }
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/GenerateExamRequest" },
+							"example": {
+								"title": "Fractions Assessment",
+								"subject": "507f1f77bcf86cd799439013",
+								"class": "507f1f77bcf86cd799439014",
+								"duration": 60,
+								"dueDate": "2026-12-15T09:00:00.000Z",
+								"topic": "Fractions",
+								"difficulty": "Medium",
+								"count": 10
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Draft exam created and AI generation event dispatched",
+						"content": {
+							"application/json": {
+								"example": {
+									"status": "success",
+									"message": "AI exam generation triggered successfully",
+									"data": {
+										"title": "Fractions Assessment",
+										"subject": "507f1f77bcf86cd799439013",
+										"class": "507f1f77bcf86cd799439014",
+										"duration": 60,
+										"isActive": false,
+										"questions": []
+									}
+								}
+							}
+						}
+					},
+					"400": { "$ref": "#/components/responses/ValidationError" },
+					"401": { "$ref": "#/components/responses/Unauthorized" },
+					"403": { "$ref": "#/components/responses/Forbidden" },
+					"404": { "$ref": "#/components/responses/NotFound" },
+					"503": { "description": "Inngest is unreachable." },
+					"500": { "$ref": "#/components/responses/ServerError" }
+				}
 			}
 		},
 		"/api/exams": {
@@ -364,7 +844,47 @@
 				"tags": ["Exams"],
 				"summary": "Submit exam answers",
 				"security": [{ "cookieAuth": [] }],
-				"responses": { "200": { "description": "Submission accepted" } }
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/SubmitExamRequest" },
+							"example": {
+								"answers": [
+									{ "questionId": "507f1f77bcf86cd799439020", "answer": "A" },
+									{
+										"questionId": "507f1f77bcf86cd799439021",
+										"answer": "Simplifying fractions"
+									}
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Exam submitted and automatically graded",
+						"content": {
+							"application/json": {
+								"example": {
+									"status": "success",
+									"message": "Exam submitted successfully",
+									"data": {
+										"submissionId": "507f1f77bcf86cd799439030",
+										"score": 8,
+										"totalPoints": 10
+									}
+								}
+							}
+						}
+					},
+					"400": { "$ref": "#/components/responses/ValidationError" },
+					"401": { "$ref": "#/components/responses/Unauthorized" },
+					"403": { "$ref": "#/components/responses/Forbidden" },
+					"404": { "$ref": "#/components/responses/NotFound" },
+					"409": { "$ref": "#/components/responses/Conflict" },
+					"500": { "$ref": "#/components/responses/ServerError" }
+				}
 			}
 		},
 		"/api/exams/{id}/result": {
@@ -408,7 +928,671 @@
 				"type": "apiKey",
 				"in": "cookie",
 				"name": "accessToken",
-				"description": "Set by login or refresh. Send cookies with requests."
+				"description": "The accessToken HTTP-only cookie is set by login and refresh. The browser must send it automatically or with credentials enabled."
+			},
+			"refreshCookieAuth": {
+				"type": "apiKey",
+				"in": "cookie",
+				"name": "refreshToken",
+				"description": "The refreshToken HTTP-only cookie is set by login and used by POST /api/users/refresh."
+			}
+		},
+		"schemas": {
+			"ObjectId": {
+				"type": "string",
+				"pattern": "^[a-fA-F0-9]{24}$",
+				"example": "507f1f77bcf86cd799439011"
+			},
+			"ErrorResponse": {
+				"type": "object",
+				"required": ["status", "message"],
+				"properties": {
+					"status": { "type": "string", "enum": ["error"], "example": "error" },
+					"message": { "type": "string", "example": "Validation failed" },
+					"details": {
+						"description": "Optional controller-specific validation or resource details.",
+						"nullable": true
+					}
+				}
+			},
+			"SuccessResponse": {
+				"type": "object",
+				"required": ["status", "message", "data"],
+				"properties": {
+					"status": { "type": "string", "enum": ["success"] },
+					"message": { "type": "string" },
+					"data": {}
+				}
+			},
+			"Pagination": {
+				"type": "object",
+				"properties": {
+					"totalUsers": { "type": "integer", "minimum": 0 },
+					"totalPages": { "type": "integer", "minimum": 0 },
+					"currentPage": { "type": "integer", "minimum": 1 },
+					"pageSize": { "type": "integer", "minimum": 1 },
+					"totalSubjects": { "type": "integer", "minimum": 0 },
+					"totalClasses": { "type": "integer", "minimum": 0 },
+					"totalAcademicYears": { "type": "integer", "minimum": 0 },
+					"total": { "type": "integer", "minimum": 0 },
+					"page": { "type": "integer", "minimum": 1 },
+					"limit": { "type": "integer", "minimum": 1 },
+					"pages": { "type": "integer", "minimum": 0 }
+				}
+			},
+			"User": {
+				"type": "object",
+				"properties": {
+					"_id": { "$ref": "#/components/schemas/ObjectId" },
+					"name": { "type": "string", "minLength": 1 },
+					"email": { "type": "string", "format": "email" },
+					"role": {
+						"type": "string",
+						"enum": ["admin", "teacher", "student", "parent"]
+					},
+					"isActive": { "type": "boolean", "default": true },
+					"studentClass": {
+						"oneOf": [
+							{ "$ref": "#/components/schemas/ObjectId" },
+							{ "type": "null" }
+						]
+					},
+					"studentSubjects": {
+						"type": "array",
+						"items": { "$ref": "#/components/schemas/ObjectId" }
+					},
+					"teacherSubjects": {
+						"type": "array",
+						"items": { "$ref": "#/components/schemas/ObjectId" }
+					},
+					"isVerified": { "type": "boolean" }
+				}
+			},
+			"AcademicYear": {
+				"type": "object",
+				"properties": {
+					"_id": { "$ref": "#/components/schemas/ObjectId" },
+					"name": { "type": "string", "minLength": 1, "example": "2026-2027" },
+					"fromYear": {
+						"type": "string",
+						"format": "date-time",
+						"example": "2026-09-01T00:00:00.000Z"
+					},
+					"toYear": {
+						"type": "string",
+						"format": "date-time",
+						"example": "2027-06-30T00:00:00.000Z"
+					},
+					"isCurrent": { "type": "boolean", "default": false }
+				}
+			},
+			"Class": {
+				"type": "object",
+				"properties": {
+					"_id": { "$ref": "#/components/schemas/ObjectId" },
+					"name": { "type": "string", "minLength": 1, "maxLength": 100 },
+					"academicYear": { "$ref": "#/components/schemas/ObjectId" },
+					"classTeacher": {
+						"oneOf": [
+							{ "$ref": "#/components/schemas/ObjectId" },
+							{ "type": "null" }
+						]
+					},
+					"subjects": {
+						"type": "array",
+						"items": { "$ref": "#/components/schemas/ObjectId" },
+						"default": []
+					},
+					"students": {
+						"type": "array",
+						"items": { "$ref": "#/components/schemas/ObjectId" },
+						"default": []
+					},
+					"capacity": { "type": "integer", "minimum": 0, "default": 30 }
+				}
+			},
+			"Subject": {
+				"type": "object",
+				"properties": {
+					"_id": { "$ref": "#/components/schemas/ObjectId" },
+					"name": { "type": "string", "minLength": 1 },
+					"code": { "type": "string", "minLength": 1 },
+					"teacher": {
+						"type": "array",
+						"items": { "$ref": "#/components/schemas/ObjectId" }
+					},
+					"student": {
+						"type": "array",
+						"items": { "$ref": "#/components/schemas/ObjectId" }
+					},
+					"isActive": { "type": "boolean", "default": true }
+				}
+			},
+			"Timetable": {
+				"type": "object",
+				"properties": {
+					"_id": { "$ref": "#/components/schemas/ObjectId" },
+					"class": { "$ref": "#/components/schemas/ObjectId" },
+					"academicYear": { "$ref": "#/components/schemas/ObjectId" },
+					"schedule": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"day": {
+									"type": "string",
+									"enum": [
+										"Monday",
+										"Tuesday",
+										"Wednesday",
+										"Thursday",
+										"Friday"
+									]
+								},
+								"periods": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"subject": { "$ref": "#/components/schemas/ObjectId" },
+											"teacher": { "$ref": "#/components/schemas/ObjectId" },
+											"startTime": {
+												"type": "string",
+												"pattern": "^\\d{2}:\\d{2}$",
+												"example": "08:00"
+											},
+											"endTime": {
+												"type": "string",
+												"pattern": "^\\d{2}:\\d{2}$",
+												"example": "08:45"
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			},
+			"Exam": {
+				"type": "object",
+				"properties": {
+					"_id": { "$ref": "#/components/schemas/ObjectId" },
+					"title": { "type": "string" },
+					"subject": { "$ref": "#/components/schemas/ObjectId" },
+					"class": { "$ref": "#/components/schemas/ObjectId" },
+					"teacher": { "$ref": "#/components/schemas/ObjectId" },
+					"duration": { "type": "integer", "minimum": 1, "maximum": 480 },
+					"dueDate": { "type": "string", "format": "date-time" },
+					"topic": { "type": "string", "minLength": 1, "maxLength": 200 },
+					"difficulty": {
+						"type": "string",
+						"enum": ["Easy", "Medium", "Hard"]
+					},
+					"count": { "type": "integer", "minimum": 1, "maximum": 50 },
+					"isActive": { "type": "boolean" },
+					"questions": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"_id": { "$ref": "#/components/schemas/ObjectId" },
+								"questionText": { "type": "string" },
+								"type": { "type": "string", "enum": ["MCQ", "SHORT_ANSWER"] },
+								"options": { "type": "array", "items": { "type": "string" } },
+								"correctAnswer": {
+									"type": "string",
+									"description": "Included for teachers/admins when the controller selects it; omitted or hidden for students."
+								},
+								"points": { "type": "integer", "minimum": 1 }
+							}
+						}
+					}
+				}
+			},
+			"ExamSubmission": {
+				"type": "object",
+				"properties": {
+					"_id": { "$ref": "#/components/schemas/ObjectId" },
+					"exam": { "$ref": "#/components/schemas/ObjectId" },
+					"student": { "$ref": "#/components/schemas/ObjectId" },
+					"answers": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"required": ["questionId", "answer"],
+							"properties": {
+								"questionId": { "$ref": "#/components/schemas/ObjectId" },
+								"answer": { "type": "string", "minLength": 1, "maxLength": 500 }
+							}
+						}
+					},
+					"score": { "type": "integer", "minimum": 0 },
+					"submittedAt": { "type": "string", "format": "date-time" }
+				}
+			},
+			"ActivityLog": {
+				"type": "object",
+				"properties": {
+					"_id": { "$ref": "#/components/schemas/ObjectId" },
+					"user": { "$ref": "#/components/schemas/User" },
+					"action": { "type": "string" },
+					"description": { "type": "string" },
+					"resourceType": { "type": "string" },
+					"resourceId": { "type": "string" },
+					"metadata": { "type": "object", "additionalProperties": true },
+					"createdAt": { "type": "string", "format": "date-time" }
+				}
+			},
+			"RegisterUserRequest": {
+				"type": "object",
+				"required": ["name", "email", "password", "confirmPassword", "role"],
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"example": "Alex Morgan"
+					},
+					"email": {
+						"type": "string",
+						"format": "email",
+						"example": "alex.morgan@example.com"
+					},
+					"password": {
+						"type": "string",
+						"format": "password",
+						"minLength": 8,
+						"example": "Example123!"
+					},
+					"confirmPassword": {
+						"type": "string",
+						"format": "password",
+						"minLength": 8,
+						"example": "Example123!"
+					},
+					"role": {
+						"type": "string",
+						"enum": ["admin", "teacher", "student", "parent"],
+						"example": "student"
+					},
+					"studentClass": {
+						"$ref": "#/components/schemas/ObjectId",
+						"description": "Required in practice by a student workflow but optional in the current Zod schema."
+					},
+					"teacherSubjects": {
+						"type": "array",
+						"items": { "$ref": "#/components/schemas/ObjectId" }
+					},
+					"isActive": { "type": "boolean", "default": true }
+				}
+			},
+			"VerifyEmailRequest": {
+				"type": "object",
+				"required": ["email", "code"],
+				"properties": {
+					"email": {
+						"type": "string",
+						"format": "email",
+						"example": "alex.morgan@example.com"
+					},
+					"code": {
+						"type": "string",
+						"minLength": 4,
+						"maxLength": 4,
+						"pattern": "^[0-9]{4}$",
+						"example": "4821"
+					}
+				}
+			},
+			"ResendVerificationRequest": {
+				"type": "object",
+				"required": ["email"],
+				"properties": {
+					"email": {
+						"type": "string",
+						"format": "email",
+						"example": "alex.morgan@example.com"
+					}
+				}
+			},
+			"LoginRequest": {
+				"type": "object",
+				"required": ["email", "password"],
+				"properties": {
+					"email": {
+						"type": "string",
+						"format": "email",
+						"example": "alex.morgan@example.com"
+					},
+					"password": {
+						"type": "string",
+						"format": "password",
+						"minLength": 1,
+						"example": "Example123!"
+					}
+				}
+			},
+			"UpdateUserRequest": {
+				"type": "object",
+				"minProperties": 1,
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"example": "Alex Morgan"
+					},
+					"email": {
+						"type": "string",
+						"format": "email",
+						"example": "alex.morgan@example.com"
+					},
+					"password": {
+						"type": "string",
+						"format": "password",
+						"minLength": 8,
+						"example": "Example123!"
+					},
+					"role": {
+						"type": "string",
+						"enum": ["admin", "teacher", "student", "parent"]
+					},
+					"isActive": { "type": "boolean" },
+					"studentClass": {
+						"oneOf": [
+							{ "$ref": "#/components/schemas/ObjectId" },
+							{ "type": "null" }
+						]
+					},
+					"teacherSubjects": {
+						"oneOf": [
+							{
+								"type": "array",
+								"items": { "$ref": "#/components/schemas/ObjectId" }
+							},
+							{ "type": "null" }
+						]
+					}
+				}
+			},
+			"CreateAcademicYearRequest": {
+				"type": "object",
+				"required": ["name", "fromYear", "toYear"],
+				"properties": {
+					"name": { "type": "string", "minLength": 1, "example": "2026-2027" },
+					"fromYear": {
+						"type": "string",
+						"format": "date",
+						"example": "2026-09-01"
+					},
+					"toYear": {
+						"type": "string",
+						"format": "date",
+						"example": "2027-06-30"
+					},
+					"isCurrent": { "type": "boolean", "default": false }
+				}
+			},
+			"UpdateAcademicYearRequest": {
+				"type": "object",
+				"properties": {
+					"name": { "type": "string", "minLength": 1, "example": "2026-2027" },
+					"fromYear": {
+						"type": "string",
+						"format": "date-time",
+						"example": "2026-09-01T00:00:00.000Z"
+					},
+					"toYear": {
+						"type": "string",
+						"format": "date-time",
+						"example": "2027-06-30T00:00:00.000Z"
+					},
+					"isCurrent": { "type": "boolean" }
+				}
+			},
+			"CreateClassRequest": {
+				"type": "object",
+				"required": ["name", "academicYear"],
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 100,
+						"example": "Grade 10 A"
+					},
+					"academicYear": { "$ref": "#/components/schemas/ObjectId" },
+					"classTeacher": { "$ref": "#/components/schemas/ObjectId" },
+					"subjects": {
+						"type": "array",
+						"items": { "$ref": "#/components/schemas/ObjectId" },
+						"default": []
+					},
+					"students": {
+						"type": "array",
+						"items": { "$ref": "#/components/schemas/ObjectId" },
+						"default": []
+					},
+					"capacity": {
+						"type": "integer",
+						"minimum": 0,
+						"default": 30,
+						"example": 30
+					}
+				}
+			},
+			"UpdateClassRequest": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 100,
+						"example": "Grade 10 A"
+					},
+					"academicYear": { "$ref": "#/components/schemas/ObjectId" },
+					"classTeacher": {
+						"oneOf": [
+							{ "$ref": "#/components/schemas/ObjectId" },
+							{ "type": "null" }
+						]
+					},
+					"subjects": {
+						"type": "array",
+						"items": { "$ref": "#/components/schemas/ObjectId" }
+					},
+					"students": {
+						"type": "array",
+						"items": { "$ref": "#/components/schemas/ObjectId" }
+					},
+					"capacity": { "type": "integer", "minimum": 0 }
+				}
+			},
+			"CreateSubjectRequest": {
+				"type": "object",
+				"required": ["name", "code"],
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"example": "Mathematics"
+					},
+					"code": { "type": "string", "minLength": 1, "example": "MATH101" },
+					"teacher": {
+						"type": "array",
+						"items": { "$ref": "#/components/schemas/ObjectId" }
+					},
+					"isActive": { "type": "boolean", "default": true }
+				}
+			},
+			"UpdateSubjectRequest": {
+				"type": "object",
+				"properties": {
+					"name": { "type": "string", "minLength": 1 },
+					"code": { "type": "string", "minLength": 1 },
+					"teacher": {
+						"type": "array",
+						"items": { "$ref": "#/components/schemas/ObjectId" }
+					},
+					"isActive": { "type": "boolean" }
+				}
+			},
+			"GenerateTimetableRequest": {
+				"type": "object",
+				"required": ["classId", "academicYear", "settings"],
+				"properties": {
+					"classId": { "$ref": "#/components/schemas/ObjectId" },
+					"academicYear": { "$ref": "#/components/schemas/ObjectId" },
+					"settings": {
+						"type": "object",
+						"required": ["startTime", "endTime", "periods"],
+						"properties": {
+							"startTime": {
+								"type": "string",
+								"pattern": "^\\d{2}:\\d{2}$",
+								"example": "08:00"
+							},
+							"endTime": {
+								"type": "string",
+								"pattern": "^\\d{2}:\\d{2}$",
+								"example": "15:00"
+							},
+							"periods": { "type": "integer", "minimum": 1, "example": 7 }
+						}
+					}
+				}
+			},
+			"GenerateExamRequest": {
+				"type": "object",
+				"required": ["subject", "class"],
+				"properties": {
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"example": "Fractions Assessment"
+					},
+					"subject": { "$ref": "#/components/schemas/ObjectId" },
+					"class": { "$ref": "#/components/schemas/ObjectId" },
+					"duration": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 480,
+						"default": 60
+					},
+					"dueDate": {
+						"type": "string",
+						"format": "date-time",
+						"example": "2026-12-15T09:00:00.000Z"
+					},
+					"topic": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200,
+						"default": "General",
+						"example": "Fractions"
+					},
+					"difficulty": {
+						"type": "string",
+						"enum": ["Easy", "Medium", "Hard"],
+						"default": "Medium"
+					},
+					"count": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 50,
+						"default": 10
+					}
+				}
+			},
+			"SubmitExamRequest": {
+				"type": "object",
+				"required": ["answers"],
+				"properties": {
+					"answers": {
+						"type": "array",
+						"minItems": 1,
+						"items": {
+							"type": "object",
+							"required": ["questionId", "answer"],
+							"properties": {
+								"questionId": { "$ref": "#/components/schemas/ObjectId" },
+								"answer": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 500,
+									"example": "A"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"responses": {
+			"Unauthorized": {
+				"description": "No valid access cookie was supplied, or the authenticated user could not be resolved.",
+				"content": {
+					"application/json": {
+						"schema": { "$ref": "#/components/schemas/ErrorResponse" },
+						"example": {
+							"status": "error",
+							"message": "Unauthorized, no token"
+						}
+					}
+				}
+			},
+			"Forbidden": {
+				"description": "The authenticated user does not have one of the permitted roles.",
+				"content": {
+					"application/json": {
+						"schema": { "$ref": "#/components/schemas/ErrorResponse" },
+						"example": {
+							"status": "error",
+							"message": "User role student is not authorized to access this resource"
+						}
+					}
+				}
+			},
+			"ValidationError": {
+				"description": "Request payload or path/query validation failed.",
+				"content": {
+					"application/json": {
+						"schema": { "$ref": "#/components/schemas/ErrorResponse" },
+						"example": {
+							"status": "error",
+							"message": "Validation failed",
+							"details": { "issues": [] }
+						}
+					}
+				}
+			},
+			"NotFound": {
+				"description": "The requested resource was not found.",
+				"content": {
+					"application/json": {
+						"schema": { "$ref": "#/components/schemas/ErrorResponse" },
+						"example": { "status": "error", "message": "Resource not found" }
+					}
+				}
+			},
+			"Conflict": {
+				"description": "The operation conflicts with existing data or a duplicate resource constraint.",
+				"content": {
+					"application/json": {
+						"schema": { "$ref": "#/components/schemas/ErrorResponse" },
+						"example": {
+							"status": "error",
+							"message": "Resource already exists"
+						}
+					}
+				}
+			},
+			"ServerError": {
+				"description": "An unexpected server error occurred.",
+				"content": {
+					"application/json": {
+						"schema": { "$ref": "#/components/schemas/ErrorResponse" },
+						"example": { "status": "error", "message": "Internal server error" }
+					}
+				}
 			}
 		}
 	}
