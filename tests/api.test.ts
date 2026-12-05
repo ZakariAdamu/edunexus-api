@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
 	logActivity: vi.fn(),
 	inngestSend: vi.fn(),
 	verifyToken: vi.fn(),
+	findUsers: vi.fn(),
+	updateUsers: vi.fn(),
 }));
 
 vi.mock("../src/config/env.ts", () => ({
@@ -60,7 +62,8 @@ vi.mock("../src/models/user.ts", () => {
 		findById: mocks.findUserById,
 		findOne: mocks.findOneUser,
 		countDocuments: vi.fn().mockResolvedValue(0),
-		find: vi.fn().mockReturnValue({ populate: vi.fn().mockResolvedValue([]) }),
+		find: mocks.findUsers,
+		updateMany: mocks.updateUsers,
 	});
 	return {
 		default: MockUserModel,
@@ -140,6 +143,8 @@ describe("EduNexus critical API behavior", () => {
 		mocks.createClass.mockReset();
 		mocks.logActivity.mockReset().mockResolvedValue(undefined);
 		mocks.inngestSend.mockReset().mockResolvedValue(undefined);
+		mocks.findUsers.mockReset().mockResolvedValue([]);
+		mocks.updateUsers.mockReset().mockResolvedValue({ modifiedCount: 0 });
 	});
 
 	it("rejects protected and insufficient-role requests", async () => {
@@ -387,5 +392,58 @@ describe("EduNexus critical API behavior", () => {
 		expect(first).toMatch(/^\d{4}$/);
 		expect(second).toMatch(/^\d{4}$/);
 		expect(first).not.toBe(second);
+	});
+
+	it("synchronizes a valid student roster to studentClass", async () => {
+		authenticatedAdminCookie();
+		mocks.findOneClass.mockResolvedValue(null);
+		mocks.findUsers.mockResolvedValue([
+			{ _id: "507f1f77bcf86cd799439021", role: "student" },
+			{ _id: "507f1f77bcf86cd799439022", role: "student" },
+		]);
+		mocks.createClass.mockResolvedValue({
+			_id: "507f1f77bcf86cd799439013",
+			name: "Grade 11 B",
+			academicYear: "507f1f77bcf86cd799439014",
+			students: ["507f1f77bcf86cd799439021", "507f1f77bcf86cd799439022"],
+			capacity: 30,
+		});
+
+		await request(app)
+			.post("/api/classes")
+			.set("Cookie", "accessToken=valid-token")
+			.send({
+				name: "Grade 11 B",
+				academicYear: "507f1f77bcf86cd799439014",
+				subjects: [],
+				students: ["507f1f77bcf86cd799439021", "507f1f77bcf86cd799439022"],
+				capacity: 30,
+			})
+			.expect(201);
+
+		expect(mocks.updateUsers).toHaveBeenCalledWith(
+			{ _id: { $in: ["507f1f77bcf86cd799439021", "507f1f77bcf86cd799439022"] } },
+			{ $set: { studentClass: "507f1f77bcf86cd799439013" } },
+		);
+	});
+
+	it("rejects students beyond class capacity", async () => {
+		authenticatedAdminCookie();
+		mocks.findUsers.mockResolvedValue([
+			{ _id: "507f1f77bcf86cd799439021", role: "student" },
+			{ _id: "507f1f77bcf86cd799439022", role: "student" },
+		]);
+
+		await request(app)
+			.post("/api/classes")
+			.set("Cookie", "accessToken=valid-token")
+			.send({
+				name: "Over Capacity",
+				academicYear: "507f1f77bcf86cd799439014",
+				subjects: [],
+				students: ["507f1f77bcf86cd799439021", "507f1f77bcf86cd799439022"],
+				capacity: 1,
+			})
+			.expect(400);
 	});
 });

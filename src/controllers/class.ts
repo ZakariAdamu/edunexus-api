@@ -6,7 +6,21 @@ import type { AuthRequest } from "../middleware/auth.ts";
 import { logActivity } from "../services/activityLog.service.ts";
 import { ActivityAction } from "../models/activityLogs.ts";
 import Class from "../models/class.ts";
+import User, { UserRole } from "../models/user.ts";
 import { createClassSchema } from "../schemas/class.schema.ts";
+
+async function validateStudentRoster(studentIds: string[]) {
+	const uniqueIds = [...new Set(studentIds)];
+	const students = await User.find({
+		_id: { $in: uniqueIds },
+		role: UserRole.STUDENT,
+		isActive: true,
+	});
+	if (students.length !== uniqueIds.length) {
+		throw new Error("One or more students are invalid or inactive.");
+	}
+	return uniqueIds;
+}
 
 // @desc    1. Create a new class
 // @route   POST /api/classes
@@ -15,8 +29,14 @@ export const createClass = async (req: AuthRequest, res: Response) => {
 	try {
 		const { name, academicYear, classTeacher, subjects, students, capacity } =
 			createClassSchema.parse(req.body);
+
 		if (!req.user) {
 			return sendError(res, 401, "Authentication required");
+		}
+
+		const studentIds = await validateStudentRoster(students);
+		if (studentIds.length > (capacity ?? 30)) {
+			return sendError(res, 400, "Student count exceeds class capacity");
 		}
 
 		const existingClass = await Class.findOne({ name, academicYear });
@@ -33,9 +53,16 @@ export const createClass = async (req: AuthRequest, res: Response) => {
 			academicYear,
 			classTeacher,
 			subjects,
-			students,
+			students: studentIds,
 			capacity,
 		});
+
+		if (studentIds.length > 0) {
+			await User.updateMany(
+				{ _id: { $in: studentIds } },
+				{ $set: { studentClass: newClass._id } },
+			);
+		}
 
 		await logActivity({
 			userId: req.user._id,
@@ -136,19 +163,35 @@ export const updateClass = async (req: AuthRequest, res: Response) => {
 	try {
 		const { id } = req.params;
 		const { name, academicYear, classTeacher, subjects, students, capacity } =
-			req.body;
+			createClassSchema.parse(req.body);
 
 		if (!req.user) {
 			return sendError(res, 401, "Authentication required");
 		}
 
+		const studentIds = await validateStudentRoster(students);
+		if (studentIds.length > (capacity ?? 30)) {
+			return sendError(res, 400, "Student count exceeds class capacity");
+		}
+
 		const existingClass = await Class.findOne({
 			name,
+			academicYear,
 			_id: { $ne: id },
 		});
 		if (existingClass) {
 			return sendError(res, 409, "Another class with this name already exists");
 		}
+		const previousClass = await Class.findById(id).select("students");
+		if (!previousClass) {
+			return sendError(res, 404, "Class not found");
+		}
+
+		const previousStudentIds = (previousClass.students ?? []).map((value) => value.toString());
+		const removedStudentIds = previousStudentIds.filter(
+			(studentId) => !studentIds.includes(studentId),
+		);
+
 		const updatedClass = await Class.findByIdAndUpdate(
 			id,
 			{
@@ -156,7 +199,7 @@ export const updateClass = async (req: AuthRequest, res: Response) => {
 				academicYear, 
 				classTeacher,
 				subjects,
-				students,
+				students: studentIds,
 				capacity,
 			},
 			{ returnDocument: "after" },
@@ -167,6 +210,19 @@ export const updateClass = async (req: AuthRequest, res: Response) => {
 
 		if (!updatedClass) {
 			return sendError(res, 404, "Class not found");
+		}
+
+		if (studentIds.length > 0) {
+			await User.updateMany(
+				{ _id: { $in: studentIds } },
+				{ $set: { studentClass: updatedClass._id } },
+			);
+		}
+		if (removedStudentIds.length > 0) {
+			await User.updateMany(
+				{ _id: { $in: removedStudentIds } },
+				{ $unset: { studentClass: 1 } },
+			);
 		}
 
 		await logActivity({
@@ -205,6 +261,14 @@ export const deleteClass = async (req: AuthRequest, res: Response) => {
 
 		if (!classDoc) {
 			return sendError(res, 404, "Class not found");
+		}
+
+		const studentIds = (classDoc.students ?? []).map((value) => value.toString());
+		if (studentIds.length > 0) {
+			await User.updateMany(
+				{ _id: { $in: studentIds }, studentClass: classDoc._id },
+				{ $unset: { studentClass: 1 } },
+			);
 		}
 
 		await logActivity({
