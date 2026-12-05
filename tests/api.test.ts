@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
 	verifyToken: vi.fn(),
 	findUsers: vi.fn(),
 	updateUsers: vi.fn(),
+	findOneSubject: vi.fn(),
+	createSubject: vi.fn(),
 }));
 
 vi.mock("../src/config/env.ts", () => ({
@@ -85,6 +87,17 @@ vi.mock("../src/models/class.ts", () => ({
 	},
 }));
 
+vi.mock("../src/models/subject.ts", () => ({
+	default: {
+		findOne: mocks.findOneSubject,
+		create: mocks.createSubject,
+		countDocuments: vi.fn().mockResolvedValue(0),
+		find: vi.fn().mockReturnValue({ skip: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue([]) }),
+		findById: vi.fn(),
+		findByIdAndDelete: vi.fn(),
+	},
+}));
+
 vi.mock("../src/services/activityLog.service.ts", () => ({
 	logActivity: mocks.logActivity,
 }));
@@ -145,6 +158,8 @@ describe("EduNexus critical API behavior", () => {
 		mocks.inngestSend.mockReset().mockResolvedValue(undefined);
 		mocks.findUsers.mockReset().mockResolvedValue([]);
 		mocks.updateUsers.mockReset().mockResolvedValue({ modifiedCount: 0 });
+		mocks.findOneSubject.mockReset();
+		mocks.createSubject.mockReset();
 	});
 
 	it("rejects protected and insufficient-role requests", async () => {
@@ -445,5 +460,36 @@ describe("EduNexus critical API behavior", () => {
 				capacity: 1,
 			})
 			.expect(400);
+	});
+
+	it("synchronizes valid teacher assignments to teacherSubjects", async () => {
+		authenticatedAdminCookie();
+		mocks.findOneSubject.mockResolvedValue(null);
+		mocks.findUsers.mockResolvedValue([
+			{ _id: "507f1f77bcf86cd799439031", role: "teacher" },
+		]);
+		mocks.createSubject.mockResolvedValue({
+			_id: "507f1f77bcf86cd799439032",
+			name: "Mathematics",
+			code: "MATH101",
+			teacher: ["507f1f77bcf86cd799439031"],
+			isActive: true,
+		});
+
+		await request(app)
+			.post("/api/subjects")
+			.set("Cookie", "accessToken=valid-token")
+			.send({
+				name: "Mathematics",
+				code: "MATH101",
+				teacher: ["507f1f77bcf86cd799439031"],
+				isActive: true,
+			})
+			.expect(201);
+
+		expect(mocks.updateUsers).toHaveBeenCalledWith(
+			{ _id: { $in: ["507f1f77bcf86cd799439031"] } },
+			{ $addToSet: { teacherSubjects: "507f1f77bcf86cd799439032" } },
+		);
 	});
 });
