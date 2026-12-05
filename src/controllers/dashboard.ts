@@ -4,7 +4,7 @@ import { sendError, sendSuccess } from "../lib/response.ts";
 import type { AuthRequest } from "../middleware/auth.ts";
 import ActivityLog from "../models/activityLogs.ts";
 
-import User from "../models/user.ts";
+import User, { UserRole } from "../models/user.ts";
 import Class from "../models/class.ts";
 import Exam from "../models/exam.ts";
 import ExamSubmission from "../models/examSubmission.ts";
@@ -23,7 +23,7 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
 		if (!user) {
 			return sendError(res, 401, "Authentication required");
 		}
-		let stats: any = {};
+		let stats: Record<string, unknown> = {};
 
 		// Get last 5 activities system-wide (Admin) or other users
 		const activityQuery = user.role === "admin" ? {} : { userId: user._id };
@@ -32,14 +32,17 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
 			.limit(5)
 			.populate("user", "name email role");
 
-		const formattedActivity = recentActivities.map(
-			(activity) =>
-				`${(activity.user as any)?.name || "Unknown User"} - ${activity.action} - ${activity.description} (${new Date(activity.createdAt).toLocaleString([], { hour: "2-digit", minute: "2-digit" })})`,
-		);
+		const formattedActivity = recentActivities.map((activity) => {
+			const populatedUser = activity.user as unknown as
+				| { name?: string }
+				| null;
+			const userName = populatedUser?.name ?? "Unknown User";
+			return `${userName} - ${activity.action} - ${activity.description} (${new Date(activity.createdAt).toLocaleString([], { hour: "2-digit", minute: "2-digit" })})`;
+		});
 
 		if (user.role === "admin") {
-			const totalStudents = await User.countDocuments({ UserRole: "student" });
-			const totalTeachers = await User.countDocuments({ UserRole: "teacher" });
+			const totalStudents = await User.countDocuments({ role: UserRole.STUDENT });
+			const totalTeachers = await User.countDocuments({ role: UserRole.TEACHER });
 			const activeExams = await Exam.countDocuments({ isActive: true });
 
 			// Mocking Attendance (You'd need an Attendance Model for real data)
