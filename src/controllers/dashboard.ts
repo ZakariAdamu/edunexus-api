@@ -33,16 +33,20 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
 			.populate("user", "name email role");
 
 		const formattedActivity = recentActivities.map((activity) => {
-			const populatedUser = activity.user as unknown as
-				| { name?: string }
-				| null;
+			const populatedUser = activity.user as unknown as {
+				name?: string;
+			} | null;
 			const userName = populatedUser?.name ?? "Unknown User";
 			return `${userName} - ${activity.action} - ${activity.description} (${new Date(activity.createdAt).toLocaleString([], { hour: "2-digit", minute: "2-digit" })})`;
 		});
 
 		if (user.role === "admin") {
-			const totalStudents = await User.countDocuments({ role: UserRole.STUDENT });
-			const totalTeachers = await User.countDocuments({ role: UserRole.TEACHER });
+			const totalStudents = await User.countDocuments({
+				role: UserRole.STUDENT,
+			});
+			const totalTeachers = await User.countDocuments({
+				role: UserRole.TEACHER,
+			});
 			const activeExams = await Exam.countDocuments({ isActive: true });
 
 			// Mocking Attendance (You'd need an Attendance Model for real data)

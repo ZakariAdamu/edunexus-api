@@ -23,7 +23,7 @@ examRoutes.post(
 examRoutes.get(
 	"/",
 	protect,
-	authorize([UserRole.TEACHER, UserRole.ADMIN]),
+	authorize([UserRole.STUDENT, UserRole.TEACHER, UserRole.ADMIN]),
 	getExams,
 );
 
@@ -31,7 +31,7 @@ examRoutes.get(
 examRoutes.get(
 	"/:id",
 	protect,
-	authorize([UserRole.TEACHER, UserRole.ADMIN]),
+	authorize([UserRole.STUDENT, UserRole.TEACHER, UserRole.ADMIN]),
 	getExamById,
 );
 
@@ -53,6 +53,6 @@ examRoutes.post(
 examRoutes.get(
 	"/:id/result",
 	protect,
-	authorize([UserRole.TEACHER, UserRole.ADMIN]),
+	authorize([UserRole.STUDENT]),
 	getExamResult,
 );

@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
 	findUserById: vi.fn(),
 	findOneUser: vi.fn(),
 	findOneClass: vi.fn(),
+	findClassById: vi.fn(),
 	createClass: vi.fn(),
 	logActivity: vi.fn(),
 	inngestSend: vi.fn(),
@@ -84,6 +85,7 @@ vi.mock("../src/models/user.ts", () => {
 vi.mock("../src/models/class.ts", () => ({
 	default: {
 		findOne: mocks.findOneClass,
+		findById: mocks.findClassById,
 		create: mocks.createClass,
 		countDocuments: vi.fn().mockResolvedValue(0),
 		find: vi.fn().mockReturnValue({ populate: vi.fn().mockResolvedValue([]) }),
@@ -95,17 +97,15 @@ vi.mock("../src/models/subject.ts", () => ({
 		findOne: mocks.findOneSubject,
 		create: mocks.createSubject,
 		countDocuments: vi.fn().mockResolvedValue(0),
-		find: vi
-			.fn()
-			.mockImplementation((query: Record<string, unknown>) => {
-				if (query && "_id" in query) {
-					return Promise.resolve([]);
-				}
-				return {
-					skip: vi.fn().mockReturnThis(),
-					limit: vi.fn().mockResolvedValue([]),
-				};
-			}),
+		find: vi.fn().mockImplementation((query: Record<string, unknown>) => {
+			if (query && "_id" in query) {
+				return Promise.resolve([]);
+			}
+			return {
+				skip: vi.fn().mockReturnThis(),
+				limit: vi.fn().mockResolvedValue([]),
+			};
+		}),
 		findById: vi.fn(),
 		findByIdAndDelete: vi.fn(),
 	},
@@ -117,13 +117,11 @@ vi.mock("../src/models/academicYear.ts", () => {
 		findOne: mocks.findOneAcademicYear,
 		updateMany: mocks.updateManyAcademicYears,
 		countDocuments: vi.fn().mockResolvedValue(0),
-		find: vi
-			.fn()
-			.mockReturnValue({
-				sort: vi.fn().mockReturnThis(),
-				skip: vi.fn().mockReturnThis(),
-				limit: vi.fn().mockResolvedValue([]),
-			}),
+		find: vi.fn().mockReturnValue({
+			sort: vi.fn().mockReturnThis(),
+			skip: vi.fn().mockReturnThis(),
+			limit: vi.fn().mockResolvedValue([]),
+		}),
 	});
 	return { default: Model };
 });
@@ -190,14 +188,16 @@ describe("EduNexus critical API behavior", () => {
 		mocks.updateUsers.mockReset().mockResolvedValue({ modifiedCount: 0 });
 		mocks.findOneSubject.mockReset();
 		mocks.createSubject.mockReset();
-		mocks.findAcademicYearById
-			.mockReset()
-			.mockResolvedValue({
-				_id: "507f1f77bcf86cd799439014",
-				isActive: true,
-			});
+		mocks.findAcademicYearById.mockReset().mockResolvedValue({
+			_id: "507f1f77bcf86cd799439014",
+			isActive: true,
+		});
 		mocks.findOneAcademicYear.mockReset();
 		mocks.updateManyAcademicYears.mockReset();
+		mocks.findClassById.mockReset().mockResolvedValue({
+			_id: "507f1f77bcf86cd799439013",
+			academicYear: "507f1f77bcf86cd799439014",
+		});
 	});
 
 	it("rejects protected and insufficient-role requests", async () => {
