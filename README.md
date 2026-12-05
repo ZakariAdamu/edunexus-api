@@ -25,8 +25,8 @@ EduNexus provides backend services for an SMS/LMS platform serving administrator
 ### 📌 Implementation Status
 
 - **✅ Implemented:** authentication and email verification, role-based authorization, academic years, subjects, classes, timetables, exams, submissions, dashboards, activity logs, and Inngest-driven AI generation.
-- **⚠️ Partially implemented:** parent role support and dashboard role-specific statistics.
-- **📋 Planned or incomplete:** automated test suite and database migrations/seeding.
+- **⚠️ Partially implemented:** parent role support and dashboard placeholder statistics.
+- **📋 Planned or incomplete:** database migrations/seeding and production-grade observability.
 
 ## ✨ Key Features
 
@@ -443,20 +443,16 @@ Run the test suite:
 pnpm test
 ```
 
-The suite contains four focused API tests:
-
-1. 🔐 Rejects unauthenticated protected requests and authenticated users without the required role.
-2. 👤 Rejects invalid user-registration payloads.
-3. 🏫 Creates a class successfully as an authenticated administrator.
-4. 📅 Dispatches timetable-generation events without calling external AI services.
-
-Use the available static validation commands during development:
+The suite contains 16 focused API regression tests. Run all local quality checks with:
 
 ```bash
 pnpm type-check
 pnpm lint
-pnpm format
+pnpm test
+pnpm build
 ```
+
+CI runs lint, type checking, tests, and the production build.
 
 > `pnpm lint` and `pnpm format` modify files; review changes before committing.
 

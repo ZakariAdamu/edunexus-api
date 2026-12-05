@@ -23,7 +23,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm lint
+      - run: pnpm exec eslint . --ext .ts
       - run: pnpm type-check
       - run: pnpm build
       - run: pnpm test
