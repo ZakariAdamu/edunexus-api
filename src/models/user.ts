@@ -26,6 +26,7 @@ export interface IUser extends Document {
 	passwordResetToken?: string;
 	passwordResetExpires?: Date;
 	verificationCodeExpires?: Date;
+	refreshTokenVersion?: number;
 	createdAt: Date;
 	updatedAt: Date;
 }
@@ -76,6 +77,10 @@ const UserSchema: Schema<IUser> = new Schema(
 		passwordResetExpires: {
 			type: Date,
 			select: false,
+		},
+		refreshTokenVersion: {
+			type: Number,
+			default: 0,
 		},
 	},
 	{

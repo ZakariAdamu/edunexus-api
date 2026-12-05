@@ -1,8 +1,6 @@
 import { env } from "../../config/env.ts";
-import { code } from "../../utils/verificationCode.ts";
 
-
-export const emailVerificationHTML =`
+export const emailVerificationHTML = (code: string) => `
   <div style="
     background-color: #f4f7f6;
     padding: 40px 20px;
@@ -111,4 +109,4 @@ export const emailVerificationHTML =`
 
     </div>
   </div>
-`
+`;
