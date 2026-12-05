@@ -1,23 +1,33 @@
 import type { Response } from "express";
 import * as z from "zod";
+import mongoose from "mongoose";
 
 import { sendError, sendSuccess } from "../lib/response.ts";
 import type { AuthRequest } from "../middleware/auth.ts";
 import { logActivity } from "../services/activityLog.service.ts";
 import { ActivityAction } from "../models/activityLogs.ts";
 import Subject from "../models/subject.ts";
+import User, { UserRole } from "../models/user.ts";
+import {
+	createSubjectSchema,
+	updateSubjectSchema,
+} from "../schemas/subject.schema.ts";
 
 // @desc    1. Create a new subject
 // @route   POST /api/subjects
 // @access  Private/Admin
 export const createSubject = async (req: AuthRequest, res: Response) => {
 	try {
-		const { name, code, teacher, isActive } = req.body;
+		const { name, code, teacher, isActive } = createSubjectSchema.parse(
+			req.body,
+		);
 		if (!req.user) {
 			return sendError(res, 401, "Authentication required");
 		}
 
-		const existingSubject = await Subject.findOne({ name, code });
+		const existingSubject = await Subject.findOne({
+			$or: [{ name }, { code }],
+		});
 		if (existingSubject) {
 			return sendError(
 				res,
@@ -26,12 +36,22 @@ export const createSubject = async (req: AuthRequest, res: Response) => {
 			);
 		}
 
+		const teacherIds = await validateTeacherRoster(
+			Array.isArray(teacher) ? teacher : [],
+		);
 		const newSubject = await Subject.create({
 			name,
 			code,
-			teacher,
+			teacher: teacherIds,
 			isActive: isActive ?? true,
 		});
+
+		if (teacherIds.length > 0) {
+			await User.updateMany(
+				{ _id: { $in: teacherIds } },
+				{ $addToSet: { teacherSubjects: newSubject._id } },
+			);
+		}
 
 		await logActivity({
 			userId: req.user._id,
@@ -124,10 +144,15 @@ export const getSubjectById = async (req: AuthRequest, res: Response) => {
 export const updateSubject = async (req: AuthRequest, res: Response) => {
 	try {
 		const { id } = req.params;
-		const { name, code, teacher, isActive } = req.body;
+		const { name, code, teacher, isActive } = updateSubjectSchema.parse(
+			req.body,
+		);
 
 		if (!req.user) {
 			return sendError(res, 401, "Authentication required");
+		}
+		if (!mongoose.isValidObjectId(id)) {
+			return sendError(res, 400, "Invalid subject ID");
 		}
 
 		const subject = await Subject.findById(id);
@@ -135,12 +160,38 @@ export const updateSubject = async (req: AuthRequest, res: Response) => {
 			return sendError(res, 404, "Subject not found");
 		}
 
+		const previousTeacherIds = (subject.teacher ?? []).map((value) =>
+			value.toString(),
+		);
+		const teacherIds =
+			teacher === undefined
+				? previousTeacherIds
+				: await validateTeacherRoster(Array.isArray(teacher) ? teacher : []);
+
 		subject.name = name ?? subject.name;
 		subject.code = code ?? subject.code;
-		subject.teacher = teacher ?? subject.teacher;
+		subject.teacher = teacherIds.map(
+			(teacherId) => new mongoose.Types.ObjectId(teacherId),
+		);
 		subject.isActive = isActive ?? subject.isActive;
 
 		await subject.save();
+
+		const removedTeacherIds = previousTeacherIds.filter(
+			(teacherId) => !teacherIds.includes(teacherId),
+		);
+		if (teacherIds.length > 0) {
+			await User.updateMany(
+				{ _id: { $in: teacherIds } },
+				{ $addToSet: { teacherSubjects: subject._id } },
+			);
+		}
+		if (removedTeacherIds.length > 0) {
+			await User.updateMany(
+				{ _id: { $in: removedTeacherIds } },
+				{ $pull: { teacherSubjects: subject._id } },
+			);
+		}
 
 		await logActivity({
 			userId: req.user._id,
@@ -180,6 +231,14 @@ export const deleteSubject = async (req: AuthRequest, res: Response) => {
 			return sendError(res, 404, "Subject not found");
 		}
 
+		const teacherIds = (subject.teacher ?? []).map((value) => value.toString());
+		if (teacherIds.length > 0) {
+			await User.updateMany(
+				{ _id: { $in: teacherIds } },
+				{ $pull: { teacherSubjects: subject._id } },
+			);
+		}
+
 		await logActivity({
 			userId: req.user._id,
 			action: ActivityAction.DELETE_SUBJECT,
@@ -195,3 +254,20 @@ export const deleteSubject = async (req: AuthRequest, res: Response) => {
 		);
 	}
 };
+
+async function validateTeacherRoster(teacherIds: string[] = []) {
+	const uniqueIds = [...new Set(teacherIds)];
+	if (uniqueIds.some((id) => !mongoose.isValidObjectId(id))) {
+		throw new Error("One or more teacher IDs are invalid.");
+	}
+
+	const teachers = await User.find({
+		_id: { $in: uniqueIds },
+		role: UserRole.TEACHER,
+		isActive: true,
+	});
+	if (teachers.length !== uniqueIds.length) {
+		throw new Error("One or more teachers are invalid or inactive.");
+	}
+	return uniqueIds;
+}

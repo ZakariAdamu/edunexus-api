@@ -25,8 +25,8 @@ EduNexus provides backend services for an SMS/LMS platform serving administrator
 ### 📌 Implementation Status
 
 - **✅ Implemented:** authentication and email verification, role-based authorization, academic years, subjects, classes, timetables, exams, submissions, dashboards, activity logs, and Inngest-driven AI generation.
-- **⚠️ Partially implemented:** parent role support and dashboard role-specific statistics.
-- **📋 Planned or incomplete:** automated test suite and database migrations/seeding.
+- **⚠️ Partially implemented:** parent role support and dashboard placeholder statistics.
+- **📋 Planned or incomplete:** database migrations/seeding and production-grade observability.
 
 ## ✨ Key Features
 
@@ -443,20 +443,16 @@ Run the test suite:
 pnpm test
 ```
 
-The suite contains four focused API tests:
-
-1. 🔐 Rejects unauthenticated protected requests and authenticated users without the required role.
-2. 👤 Rejects invalid user-registration payloads.
-3. 🏫 Creates a class successfully as an authenticated administrator.
-4. 📅 Dispatches timetable-generation events without calling external AI services.
-
-Use the available static validation commands during development:
+The suite contains 16 focused API regression tests. Run all local quality checks with:
 
 ```bash
 pnpm type-check
 pnpm lint
-pnpm format
+pnpm test
+pnpm build
 ```
+
+CI runs lint, type checking, tests, and the production build.
 
 > `pnpm lint` and `pnpm format` modify files; review changes before committing.
 
@@ -477,7 +473,19 @@ The Docker image:
 - ▶️ Starts `node dist/server.js`.
 - 🌐 Exposes port `5000`.
 
-For deployment, provide a production `.env` or platform secrets for MongoDB, JWTs, Brevo email, frontend origins, and AI providers. No hosted provider or infrastructure platform is selected in the repository.
+For deployment, provide production secrets for MongoDB, JWTs, Brevo email, frontend origins, and AI providers.
+
+### Render automatic deployment
+
+The repository includes `render.yaml` for a Docker web service with `/api/health` as its health check.
+
+1. In Render, create the Blueprint or web service from this repository.
+2. Set the required secret environment variables marked `sync: false` in `render.yaml`, especially `MONGODBURI`, `FROM_EMAIL`, `EDUNEXUS_BREVO_API_KEY`, and `CORS_ORIGINS`.
+3. In the Render service settings, copy the deploy hook URL.
+4. In GitHub, add `RENDER_DEPLOY_HOOK_URL` under **Settings > Secrets and variables > Actions**.
+5. Push or merge changes into `main`; CI must pass before GitHub Actions triggers the Render deploy hook.
+
+Pull requests run validation only. Automatic deployment runs only for a successful push to `main`.
 
 ## 🤝 Contributing
 

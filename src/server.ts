@@ -1,5 +1,6 @@
 import { createApp } from "./app.ts";
 import { env } from "./config/env.ts";
+import mongoose from "mongoose";
 import { initializeMongoConnection } from "./db/mongo.ts";
 
 function handleServerError(error: NodeJS.ErrnoException) {
@@ -56,6 +57,18 @@ async function startServer() {
 	});
 
 	server.on("error", handleServerError);
+
+	const shutdown = (signal: string) => {
+		console.log(`Received ${signal}. Closing server gracefully...`);
+		server.close(async () => {
+			await mongoose.disconnect();
+			process.exit(0);
+		});
+		setTimeout(() => process.exit(1), 10_000).unref();
+	};
+
+	process.once("SIGTERM", () => shutdown("SIGTERM"));
+	process.once("SIGINT", () => shutdown("SIGINT"));
 }
 
 void startServer();

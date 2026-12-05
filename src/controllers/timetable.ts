@@ -7,23 +7,49 @@ import { logActivity } from "../services/activityLog.service.ts";
 import { ActivityAction } from "../models/activityLogs.ts";
 import { inngest } from "../inngest/index.ts";
 import Timetable from "../models/timetable.ts";
+import Class from "../models/class.ts";
+import AcademicYear from "../models/academicYear.ts";
 import { inngestUnreachableMessage } from "../inngest/helper.ts";
 
 const objectIdSchema = z
 	.string()
 	.regex(/^[a-fA-F0-9]{24}$/, "Must be a 24-character MongoDB id");
 
-export const generateTimetableSchema = z.object({
-	classId: objectIdSchema,
-	academicYear: objectIdSchema,
-	settings: z.object({
-		startTime: z
-			.string()
-			.regex(/^\d{2}:\d{2}$/, "Use HH:MM, for example 08:00"),
-		endTime: z.string().regex(/^\d{2}:\d{2}$/, "Use HH:MM, for example 15:00"),
-		periods: z.number().int().positive("periods must be a positive number"),
-	}),
-});
+export const generateTimetableSchema = z
+	.object({
+		classId: objectIdSchema,
+		academicYear: objectIdSchema,
+		settings: z.object({
+			startTime: z
+				.string()
+				.regex(/^\d{2}:\d{2}$/, "Use HH:MM, for example 08:00"),
+			endTime: z
+				.string()
+				.regex(/^\d{2}:\d{2}$/, "Use HH:MM, for example 15:00"),
+			periods: z.number().int().min(1).max(30, "periods must not exceed 30"),
+		}),
+	})
+	.superRefine((value, ctx) => {
+		const [startHour, startMinute] = value.settings.startTime
+			.split(":")
+			.map(Number);
+		const [endHour, endMinute] = value.settings.endTime.split(":").map(Number);
+		const startMinutes = startHour * 60 + startMinute;
+		const endMinutes = endHour * 60 + endMinute;
+		if (startHour > 23 || startMinute > 59 || endHour > 23 || endMinute > 59) {
+			ctx.addIssue({
+				code: "custom",
+				message: "Time values must be valid HH:MM values",
+				path: ["settings"],
+			});
+		} else if (endMinutes <= startMinutes) {
+			ctx.addIssue({
+				code: "custom",
+				message: "End time must be after start time",
+				path: ["settings", "endTime"],
+			});
+		}
+	});
 
 // 1. @desc Generate a Timetable using AI
 // @route   POST /api/timetables/generate
@@ -36,6 +62,21 @@ export const generateTimetable = async (req: AuthRequest, res: Response) => {
 		);
 		if (!req.user) {
 			return sendError(res, 401, "Authentication required");
+		}
+
+		const [classDoc, academicYearDoc] = await Promise.all([
+			Class.findById(classId),
+			AcademicYear.findById(academicYear),
+		]);
+		if (!classDoc || !academicYearDoc) {
+			return sendError(res, 404, "Class or academic year not found");
+		}
+		if (classDoc.academicYear.toString() !== academicYear) {
+			return sendError(
+				res,
+				400,
+				"Class does not belong to the selected academic year",
+			);
 		}
 
 		await inngest.send({

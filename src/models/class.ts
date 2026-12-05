@@ -6,7 +6,7 @@ export interface IClass extends Document {
 	academicYear: mongoose.Types.ObjectId; // Reference to the AcademicYear model "2025-2026"
 	classTeacher: mongoose.Types.ObjectId; // Reference to the Teacher model
 	subjects: mongoose.Types.ObjectId[]; // Reference to the Subject model
-	students: mongoose.Types.ObjectId[]; // Reference to the Student model
+	students: mongoose.Types.ObjectId[]; // References User documents with the student role
 	capacity: number; // Maximum number of students allowed in the class
 }
 
@@ -34,10 +34,10 @@ const classSchema = new Schema<IClass>(
 			ref: "Subject",
 			required: true,
 		},
-		// Array of references to Student model
+		// Array of references to student User records
 		students: {
 			type: [mongoose.Types.ObjectId],
-			ref: "Student",
+			ref: "User",
 			required: true,
 		},
 		capacity: {

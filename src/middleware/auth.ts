@@ -1,48 +1,56 @@
 import { type Request, type Response, type NextFunction } from "express";
 import type { IUser, UserRole } from "../models/user.ts";
 import User from "../models/user.ts";
-import { ACCESS_TOKEN_COOKIE, extractCookieToken, LEGACY_TOKEN_COOKIE, verifyToken } from "../utils/jwt.ts";
+import {
+	ACCESS_TOKEN_COOKIE,
+	extractBearerToken,
+	extractCookieToken,
+	LEGACY_TOKEN_COOKIE,
+	verifyToken,
+} from "../utils/jwt.ts";
 
 export interface AuthRequest extends Request {
 	user?: IUser;
 }
 
-
 export const protect = async (
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction,
+	req: AuthRequest,
+	res: Response,
+	next: NextFunction,
 ) => {
-  const authToken = req.cookies
-    ? extractCookieToken(req.cookies, ACCESS_TOKEN_COOKIE) ??
-      extractCookieToken(req.cookies, LEGACY_TOKEN_COOKIE)
-    : null;
+	const cookieToken = req.cookies
+		? (extractCookieToken(req.cookies, ACCESS_TOKEN_COOKIE) ??
+			extractCookieToken(req.cookies, LEGACY_TOKEN_COOKIE))
+		: null;
+	const bearerToken = extractBearerToken(req.headers.authorization);
+	const authToken = cookieToken ?? bearerToken;
 
-  if (!authToken) {
-    return res.status(401).json({
-      message: "Unauthorized, no token",
-    });
-  }
+	if (!authToken) {
+		return res.status(401).json({ message: "Unauthorized, no token" });
+	}
 
-  try {
-    const decoded = verifyToken(authToken, "access");
+	try {
+		const decoded = verifyToken(authToken, "access");
+		const user = await User.findById(decoded.sub).select("-password");
 
-    const user = await User.findById(decoded.sub).select("-password");
+		if (!user) {
+			return res.status(401).json({ message: "Unauthorized" });
+		}
+		if (!user.isActive) {
+			return res.status(403).json({ message: "Account is unavailable" });
+		}
 
-    if (!user) {
-      return res.status(401).json({
-        message: "Unauthorized",
-      });
-    }
+		if (
+			(decoded.refreshTokenVersion ?? 0) !== (user.refreshTokenVersion ?? 0)
+		) {
+			return res.status(401).json({ message: "Unauthorized" });
+		}
 
-    req.user = user;
-
-    return next();
-  } catch {
-    return res.status(401).json({
-      message: "Unauthorized",
-    });
-  }
+		req.user = user;
+		return next();
+	} catch {
+		return res.status(401).json({ message: "Unauthorized" });
+	}
 };
 
 // Accept a list of allowed roles (e.g. 'admin', 'teacher')

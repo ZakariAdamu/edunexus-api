@@ -6,7 +6,51 @@ import type { AuthRequest } from "../middleware/auth.ts";
 import { logActivity } from "../services/activityLog.service.ts";
 import { ActivityAction } from "../models/activityLogs.ts";
 import Class from "../models/class.ts";
+import User, { UserRole } from "../models/user.ts";
+import AcademicYear from "../models/academicYear.ts";
+import Subject from "../models/subject.ts";
 import { createClassSchema } from "../schemas/class.schema.ts";
+
+async function validateStudentRoster(studentIds: string[]) {
+	const uniqueIds = [...new Set(studentIds)];
+	const students = await User.find({
+		_id: { $in: uniqueIds },
+		role: UserRole.STUDENT,
+		isActive: true,
+	});
+	if (students.length !== uniqueIds.length) {
+		throw new Error("One or more students are invalid or inactive.");
+	}
+	return uniqueIds;
+}
+
+async function validateClassReferences(
+	academicYearId: string,
+	classTeacherId: string | undefined,
+	subjectIds: string[],
+) {
+	const academicYearRecord = await AcademicYear.findById(academicYearId);
+	if (!academicYearRecord) throw new Error("Academic year not found.");
+
+	const uniqueSubjectIds = [...new Set(subjectIds)];
+	if (uniqueSubjectIds.length !== subjectIds.length) {
+		throw new Error("Subjects must not contain duplicates.");
+	}
+	const subjects = await Subject.find({
+		_id: { $in: uniqueSubjectIds },
+		isActive: true,
+	});
+	if (subjects.length !== uniqueSubjectIds.length) {
+		throw new Error("One or more subjects are invalid or inactive.");
+	}
+
+	if (classTeacherId) {
+		const teacher = await User.findById(classTeacherId);
+		if (!teacher || teacher.role !== UserRole.TEACHER || !teacher.isActive) {
+			throw new Error("Class teacher must be an active teacher.");
+		}
+	}
+}
 
 // @desc    1. Create a new class
 // @route   POST /api/classes
@@ -15,8 +59,15 @@ export const createClass = async (req: AuthRequest, res: Response) => {
 	try {
 		const { name, academicYear, classTeacher, subjects, students, capacity } =
 			createClassSchema.parse(req.body);
+
 		if (!req.user) {
 			return sendError(res, 401, "Authentication required");
+		}
+
+		await validateClassReferences(academicYear, classTeacher, subjects);
+		const studentIds = await validateStudentRoster(students);
+		if (studentIds.length > (capacity ?? 30)) {
+			return sendError(res, 400, "Student count exceeds class capacity");
 		}
 
 		const existingClass = await Class.findOne({ name, academicYear });
@@ -33,9 +84,16 @@ export const createClass = async (req: AuthRequest, res: Response) => {
 			academicYear,
 			classTeacher,
 			subjects,
-			students,
+			students: studentIds,
 			capacity,
 		});
+
+		if (studentIds.length > 0) {
+			await User.updateMany(
+				{ _id: { $in: studentIds } },
+				{ $set: { studentClass: newClass._id } },
+			);
+		}
 
 		await logActivity({
 			userId: req.user._id,
@@ -136,27 +194,47 @@ export const updateClass = async (req: AuthRequest, res: Response) => {
 	try {
 		const { id } = req.params;
 		const { name, academicYear, classTeacher, subjects, students, capacity } =
-			req.body;
+			createClassSchema.parse(req.body);
 
 		if (!req.user) {
 			return sendError(res, 401, "Authentication required");
 		}
 
+		const studentIds = await validateStudentRoster(students);
+		if (studentIds.length > (capacity ?? 30)) {
+			return sendError(res, 400, "Student count exceeds class capacity");
+		}
+
+		await validateClassReferences(academicYear, classTeacher, subjects);
+
 		const existingClass = await Class.findOne({
 			name,
+			academicYear,
 			_id: { $ne: id },
 		});
 		if (existingClass) {
 			return sendError(res, 409, "Another class with this name already exists");
 		}
+		const previousClass = await Class.findById(id).select("students");
+		if (!previousClass) {
+			return sendError(res, 404, "Class not found");
+		}
+
+		const previousStudentIds = (previousClass.students ?? []).map((value) =>
+			value.toString(),
+		);
+		const removedStudentIds = previousStudentIds.filter(
+			(studentId) => !studentIds.includes(studentId),
+		);
+
 		const updatedClass = await Class.findByIdAndUpdate(
 			id,
 			{
 				name,
-				academicYear, 
+				academicYear,
 				classTeacher,
 				subjects,
-				students,
+				students: studentIds,
 				capacity,
 			},
 			{ returnDocument: "after" },
@@ -167,6 +245,19 @@ export const updateClass = async (req: AuthRequest, res: Response) => {
 
 		if (!updatedClass) {
 			return sendError(res, 404, "Class not found");
+		}
+
+		if (studentIds.length > 0) {
+			await User.updateMany(
+				{ _id: { $in: studentIds } },
+				{ $set: { studentClass: updatedClass._id } },
+			);
+		}
+		if (removedStudentIds.length > 0) {
+			await User.updateMany(
+				{ _id: { $in: removedStudentIds } },
+				{ $unset: { studentClass: 1 } },
+			);
 		}
 
 		await logActivity({
@@ -205,6 +296,16 @@ export const deleteClass = async (req: AuthRequest, res: Response) => {
 
 		if (!classDoc) {
 			return sendError(res, 404, "Class not found");
+		}
+
+		const studentIds = (classDoc.students ?? []).map((value) =>
+			value.toString(),
+		);
+		if (studentIds.length > 0) {
+			await User.updateMany(
+				{ _id: { $in: studentIds }, studentClass: classDoc._id },
+				{ $unset: { studentClass: 1 } },
+			);
 		}
 
 		await logActivity({

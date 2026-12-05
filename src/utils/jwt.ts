@@ -5,6 +5,7 @@ import { env } from "../config/env.ts";
 export type AuthTokenPayload = JwtPayload & {
 	sub: string;
 	tokenType: "access" | "refresh" | "verification";
+	refreshTokenVersion?: number;
 };
 
 // Cookie names for authentication tokens
@@ -15,41 +16,58 @@ export const LEGACY_TOKEN_COOKIE = "jwtToken";
 // ============= TOKEN CREATION & VERIFICATION =============
 const JWT_ALGORITHM = "HS256" as const;
 
-// Helper function to sign a JWT with the appropriate payload and options
+// Helper function to sign a JWT with the given subject and token version.
 function signToken(
 	userId: string,
 	secret: string,
 	expiresIn: string,
 	tokenType: AuthTokenPayload["tokenType"],
+	refreshTokenVersion = 0,
 ) {
-	return jwt.sign({ sub: userId, tokenType }, secret, {
-		expiresIn: expiresIn as SignOptions["expiresIn"],
-		algorithm: JWT_ALGORITHM,
-	});
+	return jwt.sign(
+		{
+			sub: userId,
+			tokenType,
+			...(tokenType === "refresh" || tokenType === "access"
+				? { refreshTokenVersion }
+				: {}),
+		},
+		secret,
+		{
+			expiresIn: expiresIn as SignOptions["expiresIn"],
+			algorithm: JWT_ALGORITHM,
+		},
+	);
 }
 
 // Creates an access token for the given user ID
-export function createAccessToken(userId: string) {
-	return signToken(userId, env.jwtSecret, env.jwtAccessExpiresIn, "access");
+export function createAccessToken(userId: string, refreshTokenVersion = 0) {
+	return signToken(
+		userId,
+		env.jwtSecret,
+		env.jwtAccessExpiresIn,
+		"access",
+		refreshTokenVersion,
+	);
 }
 
 // Creates a refresh token for the given user ID during the sign-in process
-export function createRefreshToken(userId: string) {
+export function createRefreshToken(userId: string, refreshTokenVersion = 0) {
 	return signToken(
 		userId,
 		env.jwtRefreshSecret,
 		env.jwtRefreshExpiresIn,
 		"refresh",
+		refreshTokenVersion,
 	);
 }
 
-
 // Create both authentication tokens for a user.
-export function createAuthTokens(userId: string) {
-  return {
-    accessToken: createAccessToken(userId),
-    refreshToken: createRefreshToken(userId),
-  };
+export function createAuthTokens(userId: string, refreshTokenVersion = 0) {
+	return {
+		accessToken: createAccessToken(userId, refreshTokenVersion),
+		refreshToken: createRefreshToken(userId, refreshTokenVersion),
+	};
 }
 
 // Creates a short-lived verification token (1 hour)
@@ -62,20 +80,20 @@ export function getAuthCookieOptions(maxAgeMs: number) {
 		httpOnly: true,
 		secure: env.nodeEnv === "production",
 		sameSite: "lax" as const,
-		path: "/", // Make sure cookies are available on all routes
+		path: "/",
 		maxAge: maxAgeMs,
 		...(env.cookieDomain ? { domain: env.cookieDomain } : {}),
 	};
 }
 
 export function getAccessTokenCookieOptions() {
-	return getAuthCookieOptions(24 *60 * 60 * 1000); // 24 hours
+	return getAuthCookieOptions(24 * 60 * 60 * 1000);
 }
 
 export function getRefreshTokenCookieOptions() {
-	return getAuthCookieOptions(24 * 60 * 60 * 1000); // 24 hours
+	return getAuthCookieOptions(24 * 60 * 60 * 1000);
 }
-// Sets the access and refresh tokens as HTTP-only cookies in the response
+
 export function setAuthCookies(
 	res: {
 		cookie: (name: string, value: string, options: CookieOptions) => unknown;
@@ -118,10 +136,18 @@ export function verifyToken(
 		throw new jwt.JsonWebTokenError("Token subject is missing");
 	}
 
+	const refreshTokenVersion =
+		type === "refresh" || type === "access"
+			? typeof payload.refreshTokenVersion === "number"
+				? payload.refreshTokenVersion
+				: 0
+			: undefined;
+
 	return {
 		...payload,
 		sub: payload.sub,
 		tokenType: type,
+		refreshTokenVersion,
 	} as AuthTokenPayload;
 }
 

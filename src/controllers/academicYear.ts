@@ -1,12 +1,16 @@
 import type { Response } from "express";
 import * as z from "zod";
+import mongoose from "mongoose";
 
 import { sendError, sendSuccess } from "../lib/response.ts";
 import type { AuthRequest } from "../middleware/auth.ts";
 import { logActivity } from "../services/activityLog.service.ts";
 import { ActivityAction } from "../models/activityLogs.ts";
 import academicYear, { type IAcademicYear } from "../models/academicYear.ts";
-import { createAcademicYearSchema } from "../schemas/academicYear.schema.ts";
+import {
+	createAcademicYearSchema,
+	updateAcademicYearSchema,
+} from "../schemas/academicYear.schema.ts";
 
 // @desc    1. Create a new academic year
 // @route   POST /api/academic-years
@@ -111,10 +115,13 @@ export const getCurrentAcademicYear = async (
 export const updateAcademicYear = async (req: AuthRequest, res: Response) => {
 	try {
 		const { id } = req.params;
-		const { name, fromYear, toYear, isCurrent } = req.body;
+		const updates = updateAcademicYearSchema.parse(req.body);
 
 		if (!req.user) {
 			return sendError(res, 401, "Authentication required");
+		}
+		if (!mongoose.isValidObjectId(id)) {
+			return sendError(res, 400, "Invalid academic year ID");
 		}
 
 		const academicYearToUpdate = await academicYear.findById(id);
@@ -122,24 +129,39 @@ export const updateAcademicYear = async (req: AuthRequest, res: Response) => {
 			return sendError(res, 404, "Academic year not found");
 		}
 
-		// Update fields if provided
-		if (name) academicYearToUpdate.name = name;
-		if (fromYear) academicYearToUpdate.fromYear = fromYear;
-		if (toYear) academicYearToUpdate.toYear = toYear;
-		if (isCurrent !== undefined) {
-			// If isCurrent is true, set all other academic years' isCurrent to false
-			if (isCurrent) {
-				await academicYear.updateMany({}, { isCurrent: false });
-			}
-			academicYearToUpdate.isCurrent = isCurrent;
-		}
+		const nextName = updates.name ?? academicYearToUpdate.name;
+		const nextFromYear = updates.fromYear ?? academicYearToUpdate.fromYear;
+		const nextToYear = updates.toYear ?? academicYearToUpdate.toYear;
 
-		// Validate that fromYear is less than toYear
-		if (academicYearToUpdate.fromYear >= academicYearToUpdate.toYear) {
+		if (nextFromYear >= nextToYear) {
 			return sendError(res, 400, "fromYear must be less than toYear");
 		}
 
+		const duplicateName = await academicYear.findOne({
+			name: nextName,
+			_id: { $ne: id },
+		});
+		if (duplicateName) {
+			return sendError(res, 409, "Academic year name already exists");
+		}
+
+		if (updates.name !== undefined) academicYearToUpdate.name = updates.name;
+		if (updates.fromYear !== undefined)
+			academicYearToUpdate.fromYear = updates.fromYear;
+		if (updates.toYear !== undefined)
+			academicYearToUpdate.toYear = updates.toYear;
+		if (updates.isCurrent !== undefined) {
+			academicYearToUpdate.isCurrent = updates.isCurrent;
+		}
+
 		await academicYearToUpdate.save();
+
+		if (updates.isCurrent === true) {
+			await academicYear.updateMany(
+				{ _id: { $ne: id }, isCurrent: true },
+				{ $set: { isCurrent: false } },
+			);
+		}
 
 		await logActivity({
 			userId: req.user._id,
@@ -159,6 +181,11 @@ export const updateAcademicYear = async (req: AuthRequest, res: Response) => {
 			academicYear: academicYearToUpdate,
 		});
 	} catch (error) {
+		if (error instanceof z.ZodError) {
+			return sendError(res, 400, "Validation failed", {
+				issues: error.issues,
+			});
+		}
 		return sendError(
 			res,
 			500,
