@@ -1,0 +1,51 @@
+services:
+  - type: web
+    name: edunexus-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PROJECT_NAME
+        value: EduNexus
+      - key: MONGODBURI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: JWT_ACCESS_EXPIRES_IN
+        value: 15m
+      - key: JWT_REFRESH_EXPIRES_IN
+        value: 7d
+      - key: COOKIE_DOMAIN
+        sync: false
+      - key: FROM_EMAIL
+        sync: false
+      - key: EDUNEXUS_BREVO_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: FRONTEND_PROD_URL
+        sync: false
+      - key: MONGO_RETRIES
+        value: 3
+      - key: MONGO_RETRY_DELAY_MS
+        value: 2000
+      - key: INNGEST_DEV
+        value: 0
+      - key: INNGEST_EVENT_KEY
+        sync: false
+      - key: INNGEST_SIGNING_KEY
+        sync: false
+      - key: GOOGLE_GENERATIVE_AI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: CEREBRAS_API_KEY
+        sync: false

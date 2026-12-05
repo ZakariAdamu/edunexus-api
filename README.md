@@ -473,7 +473,19 @@ The Docker image:
 - ▶️ Starts `node dist/server.js`.
 - 🌐 Exposes port `5000`.
 
-For deployment, provide a production `.env` or platform secrets for MongoDB, JWTs, Brevo email, frontend origins, and AI providers. No hosted provider or infrastructure platform is selected in the repository.
+For deployment, provide production secrets for MongoDB, JWTs, Brevo email, frontend origins, and AI providers.
+
+### Render automatic deployment
+
+The repository includes `render.yaml` for a Docker web service with `/api/health` as its health check.
+
+1. In Render, create the Blueprint or web service from this repository.
+2. Set the required secret environment variables marked `sync: false` in `render.yaml`, especially `MONGODBURI`, `FROM_EMAIL`, `EDUNEXUS_BREVO_API_KEY`, and `CORS_ORIGINS`.
+3. In the Render service settings, copy the deploy hook URL.
+4. In GitHub, add `RENDER_DEPLOY_HOOK_URL` under **Settings > Secrets and variables > Actions**.
+5. Push or merge changes into `main`; CI must pass before GitHub Actions triggers the Render deploy hook.
+
+Pull requests run validation only. Automatic deployment runs only for a successful push to `main`.
 
 ## 🤝 Contributing
 
