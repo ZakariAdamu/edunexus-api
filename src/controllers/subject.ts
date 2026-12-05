@@ -8,18 +8,26 @@ import { logActivity } from "../services/activityLog.service.ts";
 import { ActivityAction } from "../models/activityLogs.ts";
 import Subject from "../models/subject.ts";
 import User, { UserRole } from "../models/user.ts";
+import {
+	createSubjectSchema,
+	updateSubjectSchema,
+} from "../schemas/subject.schema.ts";
 
 // @desc    1. Create a new subject
 // @route   POST /api/subjects
 // @access  Private/Admin
 export const createSubject = async (req: AuthRequest, res: Response) => {
 	try {
-		const { name, code, teacher, isActive } = req.body;
+		const { name, code, teacher, isActive } = createSubjectSchema.parse(
+			req.body,
+		);
 		if (!req.user) {
 			return sendError(res, 401, "Authentication required");
 		}
 
-		const existingSubject = await Subject.findOne({ name, code });
+		const existingSubject = await Subject.findOne({
+			$or: [{ name }, { code }],
+		});
 		if (existingSubject) {
 			return sendError(
 				res,
@@ -136,10 +144,15 @@ export const getSubjectById = async (req: AuthRequest, res: Response) => {
 export const updateSubject = async (req: AuthRequest, res: Response) => {
 	try {
 		const { id } = req.params;
-		const { name, code, teacher, isActive } = req.body;
+		const { name, code, teacher, isActive } = updateSubjectSchema.parse(
+			req.body,
+		);
 
 		if (!req.user) {
 			return sendError(res, 401, "Authentication required");
+		}
+		if (!mongoose.isValidObjectId(id)) {
+			return sendError(res, 400, "Invalid subject ID");
 		}
 
 		const subject = await Subject.findById(id);
@@ -157,8 +170,8 @@ export const updateSubject = async (req: AuthRequest, res: Response) => {
 
 		subject.name = name ?? subject.name;
 		subject.code = code ?? subject.code;
-		subject.teacher = teacherIds.map((teacherId) =>
-			new mongoose.Types.ObjectId(teacherId),
+		subject.teacher = teacherIds.map(
+			(teacherId) => new mongoose.Types.ObjectId(teacherId),
 		);
 		subject.isActive = isActive ?? subject.isActive;
 

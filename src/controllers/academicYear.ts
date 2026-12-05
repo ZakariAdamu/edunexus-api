@@ -146,8 +146,10 @@ export const updateAcademicYear = async (req: AuthRequest, res: Response) => {
 		}
 
 		if (updates.name !== undefined) academicYearToUpdate.name = updates.name;
-		if (updates.fromYear !== undefined) academicYearToUpdate.fromYear = updates.fromYear;
-		if (updates.toYear !== undefined) academicYearToUpdate.toYear = updates.toYear;
+		if (updates.fromYear !== undefined)
+			academicYearToUpdate.fromYear = updates.fromYear;
+		if (updates.toYear !== undefined)
+			academicYearToUpdate.toYear = updates.toYear;
 		if (updates.isCurrent !== undefined) {
 			academicYearToUpdate.isCurrent = updates.isCurrent;
 		}

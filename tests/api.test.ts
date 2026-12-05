@@ -95,7 +95,17 @@ vi.mock("../src/models/subject.ts", () => ({
 		findOne: mocks.findOneSubject,
 		create: mocks.createSubject,
 		countDocuments: vi.fn().mockResolvedValue(0),
-		find: vi.fn().mockReturnValue({ skip: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue([]) }),
+		find: vi
+			.fn()
+			.mockImplementation((query: Record<string, unknown>) => {
+				if (query && "_id" in query) {
+					return Promise.resolve([]);
+				}
+				return {
+					skip: vi.fn().mockReturnThis(),
+					limit: vi.fn().mockResolvedValue([]),
+				};
+			}),
 		findById: vi.fn(),
 		findByIdAndDelete: vi.fn(),
 	},
@@ -107,7 +117,13 @@ vi.mock("../src/models/academicYear.ts", () => {
 		findOne: mocks.findOneAcademicYear,
 		updateMany: mocks.updateManyAcademicYears,
 		countDocuments: vi.fn().mockResolvedValue(0),
-		find: vi.fn().mockReturnValue({ sort: vi.fn().mockReturnThis(), skip: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue([]) }),
+		find: vi
+			.fn()
+			.mockReturnValue({
+				sort: vi.fn().mockReturnThis(),
+				skip: vi.fn().mockReturnThis(),
+				limit: vi.fn().mockResolvedValue([]),
+			}),
 	});
 	return { default: Model };
 });
@@ -174,7 +190,12 @@ describe("EduNexus critical API behavior", () => {
 		mocks.updateUsers.mockReset().mockResolvedValue({ modifiedCount: 0 });
 		mocks.findOneSubject.mockReset();
 		mocks.createSubject.mockReset();
-		mocks.findAcademicYearById.mockReset();
+		mocks.findAcademicYearById
+			.mockReset()
+			.mockResolvedValue({
+				_id: "507f1f77bcf86cd799439014",
+				isActive: true,
+			});
 		mocks.findOneAcademicYear.mockReset();
 		mocks.updateManyAcademicYears.mockReset();
 	});
@@ -454,7 +475,9 @@ describe("EduNexus critical API behavior", () => {
 			.expect(201);
 
 		expect(mocks.updateUsers).toHaveBeenCalledWith(
-			{ _id: { $in: ["507f1f77bcf86cd799439021", "507f1f77bcf86cd799439022"] } },
+			{
+				_id: { $in: ["507f1f77bcf86cd799439021", "507f1f77bcf86cd799439022"] },
+			},
 			{ $set: { studentClass: "507f1f77bcf86cd799439013" } },
 		);
 	});

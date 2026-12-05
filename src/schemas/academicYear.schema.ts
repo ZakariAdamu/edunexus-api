@@ -30,7 +30,10 @@ export const updateAcademicYearSchema = z
 	.refine((data) => Object.keys(data).length > 0, {
 		message: "At least one field must be provided",
 	})
-	.refine((data) => !data.fromYear || !data.toYear || data.fromYear < data.toYear, {
-		message: "Start date must be before end date",
-		path: ["fromYear", "toYear"],
-	});
+	.refine(
+		(data) => !data.fromYear || !data.toYear || data.fromYear < data.toYear,
+		{
+			message: "Start date must be before end date",
+			path: ["fromYear", "toYear"],
+		},
+	);
