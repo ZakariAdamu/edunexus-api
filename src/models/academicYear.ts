@@ -39,6 +39,12 @@ academicYearSchema.index(
 	{ unique: true, partialFilterExpression: { isCurrent: true } },
 );
 
+academicYearSchema.pre("validate", function () {
+	if (this.fromYear >= this.toYear) {
+		throw new Error("Start date must be before end date");
+	}
+});
+
 export default mongoose.model<IAcademicYear>(
 	"AcademicYear",
 	academicYearSchema,

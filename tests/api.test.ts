@@ -13,6 +13,9 @@ const mocks = vi.hoisted(() => ({
 	updateUsers: vi.fn(),
 	findOneSubject: vi.fn(),
 	createSubject: vi.fn(),
+	findAcademicYearById: vi.fn(),
+	findOneAcademicYear: vi.fn(),
+	updateManyAcademicYears: vi.fn(),
 }));
 
 vi.mock("../src/config/env.ts", () => ({
@@ -98,6 +101,17 @@ vi.mock("../src/models/subject.ts", () => ({
 	},
 }));
 
+vi.mock("../src/models/academicYear.ts", () => {
+	const Model = Object.assign(function MockAcademicYear() {}, {
+		findById: mocks.findAcademicYearById,
+		findOne: mocks.findOneAcademicYear,
+		updateMany: mocks.updateManyAcademicYears,
+		countDocuments: vi.fn().mockResolvedValue(0),
+		find: vi.fn().mockReturnValue({ sort: vi.fn().mockReturnThis(), skip: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue([]) }),
+	});
+	return { default: Model };
+});
+
 vi.mock("../src/services/activityLog.service.ts", () => ({
 	logActivity: mocks.logActivity,
 }));
@@ -160,6 +174,9 @@ describe("EduNexus critical API behavior", () => {
 		mocks.updateUsers.mockReset().mockResolvedValue({ modifiedCount: 0 });
 		mocks.findOneSubject.mockReset();
 		mocks.createSubject.mockReset();
+		mocks.findAcademicYearById.mockReset();
+		mocks.findOneAcademicYear.mockReset();
+		mocks.updateManyAcademicYears.mockReset();
 	});
 
 	it("rejects protected and insufficient-role requests", async () => {
@@ -491,5 +508,28 @@ describe("EduNexus critical API behavior", () => {
 			{ _id: { $in: ["507f1f77bcf86cd799439031"] } },
 			{ $addToSet: { teacherSubjects: "507f1f77bcf86cd799439032" } },
 		);
+	});
+
+	it("rejects invalid academic-year date ranges", async () => {
+		authenticatedAdminCookie();
+
+		await request(app)
+			.put("/api/academic-years/507f1f77bcf86cd799439041")
+			.set("Cookie", "accessToken=valid-token")
+			.send({
+				fromYear: "2026-09-01",
+				toYear: "2026-06-30",
+			})
+			.expect(400);
+	});
+
+	it("rejects invalid academic-year ObjectIds", async () => {
+		authenticatedAdminCookie();
+
+		await request(app)
+			.put("/api/academic-years/not-an-id")
+			.set("Cookie", "accessToken=valid-token")
+			.send({ name: "2026-2027" })
+			.expect(400);
 	});
 });
