@@ -1,9 +1,8 @@
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import * as z from "zod";
 import mongoose from "mongoose";
 
 import { sendError, sendSuccess } from "../lib/response.ts";
-import type { AuthRequest } from "../middleware/auth.ts";
 import { logActivity } from "../services/activityLog.service.ts";
 import { ActivityAction } from "../models/activityLogs.ts";
 import Subject from "../models/subject.ts";
@@ -16,7 +15,7 @@ import {
 // @desc    1. Create a new subject
 // @route   POST /api/subjects
 // @access  Private/Admin
-export const createSubject = async (req: AuthRequest, res: Response) => {
+export const createSubject = async (req: Request, res: Response) => {
 	try {
 		const { name, code, teacher, isActive } = createSubjectSchema.parse(
 			req.body,
@@ -46,15 +45,9 @@ export const createSubject = async (req: AuthRequest, res: Response) => {
 			isActive: isActive ?? true,
 		});
 
-		if (teacherIds.length > 0) {
-			await User.updateMany(
-				{ _id: { $in: teacherIds } },
-				{ $addToSet: { teacherSubjects: newSubject._id } },
-			);
-		}
 
 		await logActivity({
-			userId: req.user._id,
+			userId: new mongoose.Types.ObjectId(req.user.userId),
 			action: ActivityAction.CREATE_SUBJECT,
 			description: `Created subject: ${newSubject.name}`,
 		});
@@ -77,7 +70,7 @@ export const createSubject = async (req: AuthRequest, res: Response) => {
 // @desc    2. Get all subjects
 // @route   GET /api/subjects
 // @access  Private
-export const getAllSubjects = async (req: AuthRequest, res: Response) => {
+export const getAllSubjects = async (req: Request, res: Response) => {
 	try {
 		const page = parseInt(req.query.page as string) || 1;
 		const limit = parseInt(req.query.limit as string) || 10;
@@ -116,7 +109,7 @@ export const getAllSubjects = async (req: AuthRequest, res: Response) => {
 // @desc    3. Get a specific subject by ID
 // @route   GET /api/subjects/:id
 // @access  Private
-export const getSubjectById = async (req: AuthRequest, res: Response) => {
+export const getSubjectById = async (req: Request, res: Response) => {
 	try {
 		const { id } = req.params;
 		if (!req.user) {
@@ -141,7 +134,7 @@ export const getSubjectById = async (req: AuthRequest, res: Response) => {
 // @desc    4. Update a specific subject by ID
 // @route   PUT /api/subjects/:id
 // @access  Private/Admin
-export const updateSubject = async (req: AuthRequest, res: Response) => {
+export const updateSubject = async (req: Request, res: Response) => {
 	try {
 		const { id } = req.params;
 		const { name, code, teacher, isActive } = updateSubjectSchema.parse(
@@ -177,24 +170,8 @@ export const updateSubject = async (req: AuthRequest, res: Response) => {
 
 		await subject.save();
 
-		const removedTeacherIds = previousTeacherIds.filter(
-			(teacherId) => !teacherIds.includes(teacherId),
-		);
-		if (teacherIds.length > 0) {
-			await User.updateMany(
-				{ _id: { $in: teacherIds } },
-				{ $addToSet: { teacherSubjects: subject._id } },
-			);
-		}
-		if (removedTeacherIds.length > 0) {
-			await User.updateMany(
-				{ _id: { $in: removedTeacherIds } },
-				{ $pull: { teacherSubjects: subject._id } },
-			);
-		}
-
 		await logActivity({
-			userId: req.user._id,
+			userId: new mongoose.Types.ObjectId(req.user.userId),
 			action: ActivityAction.UPDATE_SUBJECT,
 			description: `Updated subject: ${subject.name}`,
 		});
@@ -217,7 +194,7 @@ export const updateSubject = async (req: AuthRequest, res: Response) => {
 // @desc    5. Delete a specific subject by ID
 // @route   DELETE /api/subjects/:id
 // @access  Private/Admin
-export const deleteSubject = async (req: AuthRequest, res: Response) => {
+export const deleteSubject = async (req: Request, res: Response) => {
 	try {
 		const { id } = req.params;
 
@@ -231,16 +208,8 @@ export const deleteSubject = async (req: AuthRequest, res: Response) => {
 			return sendError(res, 404, "Subject not found");
 		}
 
-		const teacherIds = (subject.teacher ?? []).map((value) => value.toString());
-		if (teacherIds.length > 0) {
-			await User.updateMany(
-				{ _id: { $in: teacherIds } },
-				{ $pull: { teacherSubjects: subject._id } },
-			);
-		}
-
 		await logActivity({
-			userId: req.user._id,
+			userId: new mongoose.Types.ObjectId(req.user.userId),
 			action: ActivityAction.DELETE_SUBJECT,
 			description: `Deleted subject: ${subject.name}`,
 		});
@@ -264,7 +233,7 @@ async function validateTeacherRoster(teacherIds: string[] = []) {
 	const teachers = await User.find({
 		_id: { $in: uniqueIds },
 		role: UserRole.TEACHER,
-		isActive: true,
+		status: "ACTIVE",
 	});
 	if (teachers.length !== uniqueIds.length) {
 		throw new Error("One or more teachers are invalid or inactive.");

@@ -37,6 +37,30 @@
 				"responses": { "200": { "description": "Service health returned" } }
 			}
 		},
+		"/api/users/self-register": {
+			"post": {
+				"tags": ["Users"],
+				"summary": "Register a student account and send email verification",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SelfRegisterUserRequest"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Student registered; email verification is required"
+					},
+					"400": { "$ref": "#/components/responses/ValidationError" },
+					"409": { "$ref": "#/components/responses/Conflict" },
+					"500": { "$ref": "#/components/responses/ServerError" }
+				}
+			}
+		},
 		"/api/users/register": {
 			"post": {
 				"tags": ["Users"],
@@ -235,6 +259,17 @@
 					},
 					"401": { "$ref": "#/components/responses/Unauthorized" },
 					"403": { "$ref": "#/components/responses/Forbidden" }
+				}
+			}
+		},
+		"/api/users/me": {
+			"get": {
+				"tags": ["Users"],
+				"summary": "Get the current authenticated user's safe profile",
+				"security": [{ "cookieAuth": [] }],
+				"responses": {
+					"200": { "description": "Current user returned" },
+					"401": { "$ref": "#/components/responses/Unauthorized" }
 				}
 			}
 		},
@@ -1186,7 +1221,7 @@
 			},
 			"RegisterUserRequest": {
 				"type": "object",
-				"required": ["name", "email", "password", "confirmPassword", "role"],
+				"required": ["name", "email", "password", "confirmPassword"],
 				"properties": {
 					"name": {
 						"type": "string",
@@ -1212,6 +1247,7 @@
 					},
 					"role": {
 						"type": "string",
+						"default": "student",
 						"enum": ["admin", "teacher", "student", "parent"],
 						"example": "student"
 					},
@@ -1224,6 +1260,24 @@
 						"items": { "$ref": "#/components/schemas/ObjectId" }
 					},
 					"isActive": { "type": "boolean", "default": true }
+				}
+			},
+			"SelfRegisterUserRequest": {
+				"type": "object",
+				"required": ["name", "email", "password", "confirmPassword"],
+				"properties": {
+					"name": { "type": "string", "minLength": 1 },
+					"email": { "type": "string", "format": "email" },
+					"password": {
+						"type": "string",
+						"format": "password",
+						"minLength": 8
+					},
+					"confirmPassword": {
+						"type": "string",
+						"format": "password",
+						"minLength": 8
+					}
 				}
 			},
 			"VerifyEmailRequest": {
@@ -1294,6 +1348,7 @@
 					},
 					"role": {
 						"type": "string",
+						"default": "student",
 						"enum": ["admin", "teacher", "student", "parent"]
 					},
 					"isActive": { "type": "boolean" },

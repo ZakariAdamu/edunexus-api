@@ -1,86 +1,58 @@
-import type { Document } from "mongoose";
+import type { Document, Model } from "mongoose";
 import mongoose, { Schema } from "mongoose";
-import bcrypt from "bcryptjs";
+import { UserRole, Permission } from "../types/auth.ts";
 
-export enum UserRole {
-	ADMIN = "admin",
-	TEACHER = "teacher",
-	STUDENT = "student",
-	PARENT = "parent",
-}
-
-// export type userRoles = "admin" | "teacher" | "student" | "parent";
+export { UserRole, Permission };
+export type UserStatus = "ACTIVE" | "PENDING_INVITE" | "SUSPENDED";
 
 export interface IUser extends Document {
-	name: string;
 	email: string;
-	password: string;
+	passwordHash: string;
 	role: UserRole;
-	isActive?: boolean;
-	studentClass?: mongoose.Types.ObjectId;
-	studentSubjects?: mongoose.Types.ObjectId[];
-	teacherSubjects?: mongoose.Types.ObjectId[];
-	isVerified?: boolean;
-	matchPassword: (enteredPassword: string) => Promise<boolean>;
-	verificationCode: string | null;
-	passwordResetToken?: string;
-	passwordResetExpires?: Date;
-	verificationCodeExpires?: Date;
-	refreshTokenVersion?: number;
+	permissions: Permission[];
+	status: UserStatus;
+	inviteTokenHash?: string;
+	inviteExpiresAt?: Date;
 	createdAt: Date;
 	updatedAt: Date;
 }
 
-const UserSchema: Schema<IUser> = new Schema(
+const userSchema = new Schema<IUser>(
 	{
-		name: { type: String, required: true },
-		email: { type: String, required: true, unique: true },
-		password: { type: String, required: true, select: false },
+		email: {
+			type: String,
+			required: true,
+			unique: true,
+			lowercase: true,
+			trim: true,
+		},
+		passwordHash: {
+			type: String,
+			select: false, // Never returned unless explicitly requested via .select('+passwordHash')
+		},
 		role: {
 			type: String,
 			enum: Object.values(UserRole),
+			required: true,
 			default: UserRole.STUDENT,
 		},
-		isActive: {
-			type: Boolean,
-			default: true,
-		},
-		studentClass: {
-			type: mongoose.Schema.Types.ObjectId,
-			ref: "Class",
-			default: null,
-		},
-		studentSubjects: {
-			type: [mongoose.Schema.Types.ObjectId],
+		permissions: {
+			type: [String],
+			enum: Object.values(Permission),
 			default: [],
 		},
-		teacherSubjects: {
-			type: [mongoose.Schema.Types.ObjectId],
-			default: [],
+		status: {
+			type: String,
+			enum: ["ACTIVE", "PENDING_INVITE", "SUSPENDED"],
+			default: "PENDING_INVITE",
 		},
-		isVerified: {
-			type: Boolean,
-			default: false,
-		},
-		verificationCode: {
+		inviteTokenHash: {
 			type: String,
 			select: false,
+			index: true,
 		},
-		verificationCodeExpires: {
+		inviteExpiresAt: {
 			type: Date,
-			select: false,
-		},
-		passwordResetToken: {
-			type: String,
-			select: false,
-		},
-		passwordResetExpires: {
-			type: Date,
-			select: false,
-		},
-		refreshTokenVersion: {
-			type: Number,
-			default: 0,
 		},
 	},
 	{
@@ -88,21 +60,7 @@ const UserSchema: Schema<IUser> = new Schema(
 	},
 );
 
-// Pre-save hook to hash password if modified
-UserSchema.pre<IUser>("save", async function () {
-	if (!this.isModified("password")) {
-		return;
-	}
+export const User: Model<IUser> =
+	mongoose.models.User || mongoose.model<IUser>("User", userSchema);
 
-	const salt = await bcrypt.genSalt(10);
-	this.password = await bcrypt.hash(this.password, salt);
-});
-
-UserSchema.methods.matchPassword = async function (
-	enteredPassword: string,
-): Promise<boolean> {
-	return await bcrypt.compare(enteredPassword, this.password);
-};
-
-const User = mongoose.model<IUser>("User", UserSchema);
 export default User;

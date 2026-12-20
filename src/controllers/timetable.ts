@@ -1,8 +1,8 @@
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import * as z from "zod";
+import mongoose from "mongoose";
 
 import { sendError, sendSuccess } from "../lib/response.ts";
-import type { AuthRequest } from "../middleware/auth.ts";
 import { logActivity } from "../services/activityLog.service.ts";
 import { ActivityAction } from "../models/activityLogs.ts";
 import { inngest } from "../inngest/index.ts";
@@ -55,7 +55,7 @@ export const generateTimetableSchema = z
 // @route   POST /api/timetables/generate
 // @access  Private/Admin
 
-export const generateTimetable = async (req: AuthRequest, res: Response) => {
+export const generateTimetable = async (req: Request, res: Response) => {
 	try {
 		const { classId, academicYear, settings } = generateTimetableSchema.parse(
 			req.body,
@@ -96,7 +96,7 @@ export const generateTimetable = async (req: AuthRequest, res: Response) => {
 		};
 
 		await logActivity({
-			userId: req.user._id,
+			userId: new mongoose.Types.ObjectId(req.user.userId),
 			action: ActivityAction.GENERATE_TIMETABLE,
 			description: `Generated timetable for class ${classId}`,
 		});
@@ -135,7 +135,7 @@ export const generateTimetable = async (req: AuthRequest, res: Response) => {
 // @route  GET /api/timetables
 // @access Private/Admin
 
-export const getAllTimetables = async (req: AuthRequest, res: Response) => {
+export const getAllTimetables = async (req: Request, res: Response) => {
 	try {
 		if (!req.user) {
 			return sendError(res, 401, "Authentication required");
@@ -165,7 +165,7 @@ export const getAllTimetables = async (req: AuthRequest, res: Response) => {
 // @access Private/Admin, Teacher, or Student
 
 export const getTimetableByClassAndAcademicYear = async (
-	req: AuthRequest,
+	req: Request,
 	res: Response,
 ) => {
 	try {

@@ -5,6 +5,7 @@ const config: UserConfig = {
 	extends: ["@commitlint/config-conventional"],
 
 	rules: {
+		// example: fix(server): send cors headers
 		// Type must be one of these
 		"type-enum": [
 			2,
@@ -24,7 +25,7 @@ const config: UserConfig = {
 			],
 		],
 
-		// Subject (commit message) should not be empty
+		// Subject (commit message) should not be emptyNextFunction
 		"subject-empty": [2, "never"],
 
 		// Header (first line) max length

@@ -8,7 +8,8 @@ import { z } from "zod";
 
 import { inngest } from "../index.ts";
 import Class from "../../models/class.ts";
-import User, { UserRole } from "../../models/user.ts";
+import { User, UserRole } from "../../models/user.ts";
+import Subject from "../../models/subject.ts";
 import Timetable from "../../models/timetable.ts";
 import { env } from "../../config/env.ts";
 
@@ -192,19 +193,33 @@ export const generateTimeTable = inngest.createFunction(
 
 			const classSubjectIds = activeSubjects.map((subject) => asId(subject));
 
-			const allTeachers = await User.find({
-				role: UserRole.TEACHER,
+			const subjectTeacherDocs = await Subject.find({
+				_id: { $in: classSubjectIds },
 				isActive: true,
-				teacherSubjects: { $in: classSubjectIds },
-			}).select("_id name teacherSubjects");
+			}).select("_id teacher");
+
+			const teacherToSubjects = new Map<string, string[]>();
+			for (const subjectDoc of subjectTeacherDocs) {
+				const subjectId = subjectDoc._id.toString();
+				for (const teacherRef of subjectDoc.teacher ?? []) {
+					const teacherId = teacherRef.toString();
+					const existing = teacherToSubjects.get(teacherId) ?? [];
+					existing.push(subjectId);
+					teacherToSubjects.set(teacherId, existing);
+				}
+			}
+
+			const allTeachers = await User.find({
+				_id: { $in: [...teacherToSubjects.keys()] },
+				role: UserRole.TEACHER,
+				status: "ACTIVE",
+			}).select("_id email");
 
 			const qualifiedTeachers: TeacherPayload[] = allTeachers.map(
 				(teacher) => ({
 					id: teacher._id.toString(),
-					name: teacher.name,
-					subjects: (teacher.teacherSubjects ?? []).map((subjectId) =>
-						asId(subjectId),
-					),
+					name: teacher.email,
+					subjects: teacherToSubjects.get(teacher._id.toString()) ?? [],
 				}),
 			);
 
