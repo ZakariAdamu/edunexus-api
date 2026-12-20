@@ -1,5 +1,6 @@
 import * as z from "zod";
-import { UserRole } from "../models/user.ts";
+import { UserRole } from "../types/auth.ts";
+// import { UserRole } from "../models/user.ts";
 
 // ====================== USER AUTHENTICATION MANAGEMENT SCHEMAS ======================
 
@@ -10,7 +11,7 @@ export const signupSchema = z
 		email: z.string().trim().email("Email is not valid"),
 		password: z.string().min(8, "Password must be at least 8 characters"),
 		confirmPassword: z.string().min(8, "Confirm your password"),
-		role: z.enum(UserRole),
+		role: z.enum(UserRole).default(UserRole.ADMIN),
 		studentClass: z.string().optional(),
 		teacherSubjects: z.array(z.string()).optional(),
 		isActive: z.boolean().optional(),
@@ -20,11 +21,28 @@ export const signupSchema = z
 		path: ["confirmPassword"],
 	});
 
-// Login schema
 export const loginSchema = z.object({
-	email: z.string().trim().email("Invalid email"),
+	email: z
+		.string()
+		.email()
+		.transform((v) => v.toLowerCase().trim()),
 	password: z.string().min(1, "Password is required"),
 });
+
+export type LoginInput = z.infer<typeof loginSchema>;
+
+// Invitation must not be sent to an Admin
+export const invitationSchema = z.object({
+	firstName: z.string().min(2),
+	lastName: z.string().min(2),
+	email: z
+		.string()
+		.email()
+		.transform((v) => v.toLowerCase().trim()),
+	role: z.enum(["teacher", "student", "parent"]),
+});
+
+export type InvitationInput = z.infer<typeof invitationSchema>;
 
 // verifyEmailSchema
 export const verifyEmailSchema = z.object({

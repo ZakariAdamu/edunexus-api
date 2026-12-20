@@ -1,7 +1,7 @@
-import type { Response } from "express";
+import type { Request, Response } from "express";
+import mongoose from "mongoose";
 
 import { sendError, sendSuccess } from "../lib/response.ts";
-import type { AuthRequest } from "../middleware/auth.ts";
 import ActivityLog from "../models/activityLogs.ts";
 
 import User, { UserRole } from "../models/user.ts";
@@ -17,30 +17,32 @@ const getTodayName = () =>
 // @desc Get Dashboard Statistics (Role Based)
 // @route GET /api/dashboard
 // @access Private
-export const getDashboardStats = async (req: AuthRequest, res: Response) => {
+export const getDashboardStats = async (req: Request, res: Response) => {
 	try {
 		const user = req.user;
 		if (!user) {
 			return sendError(res, 401, "Authentication required");
 		}
 		let stats: Record<string, unknown> = {};
+		const userObjectId = new mongoose.Types.ObjectId(user.userId);
 
-		// Get last 5 activities system-wide (Admin) or other users
-		const activityQuery = user.role === "admin" ? {} : { userId: user._id };
+		// Get last 5 activities system-wide (Admin) or for the current user
+		const activityQuery =
+			user.role === UserRole.ADMIN ? {} : { user: userObjectId };
 		const recentActivities = await ActivityLog.find(activityQuery)
 			.sort({ createdAt: -1 })
 			.limit(5)
-			.populate("user", "name email role");
+			.populate("user", "email role");
 
 		const formattedActivity = recentActivities.map((activity) => {
 			const populatedUser = activity.user as unknown as {
-				name?: string;
+				email?: string;
 			} | null;
-			const userName = populatedUser?.name ?? "Unknown User";
+			const userName = populatedUser?.email ?? "Unknown User";
 			return `${userName} - ${activity.action} - ${activity.description} (${new Date(activity.createdAt).toLocaleString([], { hour: "2-digit", minute: "2-digit" })})`;
 		});
 
-		if (user.role === "admin") {
+		if (user.role === UserRole.ADMIN) {
 			const totalStudents = await User.countDocuments({
 				role: UserRole.STUDENT,
 			});
@@ -59,14 +61,14 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
 				avgAttendance,
 				recentActivities: formattedActivity,
 			};
-		} else if (user.role === "teacher") {
+		} else if (user.role === UserRole.TEACHER) {
 			// 1. Count classes assigned to teacher
 			const myClassesCount = await Class.countDocuments({
-				classTeacher: user._id,
+				classTeacher: userObjectId,
 			});
 
 			// 2. Pending Grading: Submissions for exams where the teacher is assigned and not graded yet
-			const myExams = await Exam.find({ teacher: user._id });
+			const myExams = await Exam.find({ teacher: userObjectId });
 			const myExamIds = myExams.map((exam) => exam._id);
 			const pendingGradingCount = await ExamSubmission.countDocuments({
 				exam: { $in: myExamIds },
@@ -75,54 +77,49 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
 			// 3. Next duty class (find timetables where teacher is teaching today)
 			const today = getTodayName();
 			const nextDuty = await Timetable.findOne({
-				day: today,
-				teacher: user._id,
-			}).sort({ startTime: 1 });
-
-			stats.nextDuty = nextDuty
-				? {
-						class: nextDuty.class,
-						subject: nextDuty.schedule.map((sche) =>
-							sche.periods.map((period) => period.subject),
-						),
-						startTime: nextDuty.schedule.map((sche) =>
-							sche.periods.map((period) => period.startTime),
-						),
-						endTime: nextDuty.schedule.map((sche) =>
-							sche.periods.map((period) => period.endTime),
-						),
-					}
-				: null;
+				"schedule.day": today,
+				"schedule.periods.teacher": userObjectId,
+			});
 
 			stats = {
 				myClassesCount,
 				pendingGradingCount,
-				nextDuty: stats.nextDuty,
+				nextDuty: nextDuty
+					? {
+							class: nextDuty.class,
+							schedule: nextDuty.schedule,
+						}
+					: null,
 				recentActivities: formattedActivity,
 			};
-		} else if (user.role === "student") {
-			// 1. Count subjects enrolled (assuming studentClass has subjects)
-			const student = await User.findById(user._id).populate("studentClass");
-			const subjectsCount = await User.findById(user._id)
-				.populate("studentSubjects")
-				.then((user) => user?.studentSubjects?.length || 0);
+		} else if (user.role === UserRole.STUDENT) {
+			const studentClass = await Class.findOne({
+				students: userObjectId,
+			}).select("_id subjects");
+			const subjectsCount = studentClass?.subjects?.length || 0;
 
-			// 2. Upcoming exams for the student's class
-			const upcomingExams = await Exam.find({
-				class: student?.studentClass?._id,
-				date: { $gte: new Date() },
-			})
-				.sort({ date: 1 })
-				.limit(5);
+			// Upcoming / pending exams for the student's class
+			const classFilter = studentClass?._id
+				? { class: studentClass._id, isActive: true }
+				: null;
 
-			// 3. Pending assignments/exams
-			const pendingExamsCount = await Exam.countDocuments({
-				class: student?.studentClass?._id,
-				date: { $gte: new Date() },
-				isActive: true,
-			});
+			const upcomingExams = classFilter
+				? await Exam.find({
+						...classFilter,
+						dueDate: { $gte: new Date() },
+					})
+						.sort({ dueDate: 1 })
+						.limit(5)
+				: [];
 
-			// 4. Attendance percentage (mocked for now)
+			const pendingExamsCount = classFilter
+				? await Exam.countDocuments({
+						...classFilter,
+						dueDate: { $gte: new Date() },
+					})
+				: 0;
+
+			// Attendance percentage (mocked for now)
 			const attendancePercentage = 92.3;
 
 			stats = {

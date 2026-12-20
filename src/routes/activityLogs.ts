@@ -1,6 +1,7 @@
 import express from "express";
 import { getAllActivities } from "../controllers/activitiesLog.ts";
-import { authorize, protect } from "../middleware/auth.ts";
+import { authenticate } from "../middleware/authenticate.ts";
+import { authorize } from "../middleware/authorize.ts";
 import { UserRole } from "../models/user.ts";
 // import activityLogs from "../models/activityLogs.ts";
 
@@ -12,4 +13,4 @@ export const logsRouter = express.Router();
 // GET /api/activity-logs
 // Access: Private/Admin
 
-logsRouter.get("/", protect, authorize([UserRole.ADMIN]), getAllActivities,);
+logsRouter.get("/", authenticate, authorize(UserRole.ADMIN), getAllActivities);

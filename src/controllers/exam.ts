@@ -1,8 +1,8 @@
-import type { Response } from "express";
+import type { Request, Response } from "express";
+import mongoose from "mongoose";
 import * as z from "zod";
 
 import { sendError, sendSuccess } from "../lib/response.ts";
-import type { AuthRequest } from "../middleware/auth.ts";
 import { logActivity } from "../services/activityLog.service.ts";
 import { ActivityAction } from "../models/activityLogs.ts";
 import Subject from "../models/subject.ts";
@@ -12,6 +12,11 @@ import { inngestUnreachableMessage } from "../inngest/helper.ts";
 import { inngest } from "../inngest/index.ts";
 import { UserRole } from "../models/user.ts";
 import ExamSubmission from "../models/examSubmission.ts";
+
+async function findStudentClassId(userId: string) {
+	const classDoc = await Class.findOne({ students: userId }).select("_id");
+	return classDoc?._id?.toString() ?? null;
+}
 
 const examGenerationRequestSchema = z.object({
 	title: z.string().trim().min(1).optional(),
@@ -55,7 +60,7 @@ const normalizeAnswer = (answer: string) =>
 //    @route POST /api/exams/generate
 
 export const triggerExamGeneration = async (
-	req: AuthRequest,
+	req: Request,
 	res: Response,
 ) => {
 	try {
@@ -91,7 +96,7 @@ export const triggerExamGeneration = async (
 			);
 		}
 
-		const teacherId = req.user._id;
+		const teacherId = new mongoose.Types.ObjectId(req.user.userId);
 		const draftExam = await Exam.create({
 			title: input.title || `Auto-Generated: ${input.topic}`,
 			subject: input.subject,
@@ -106,7 +111,7 @@ export const triggerExamGeneration = async (
 			teacher: teacherId,
 		});
 		await logActivity({
-			userId: req.user._id,
+			userId: new mongoose.Types.ObjectId(req.user.userId),
 			action: ActivityAction.CREATE_EXAM,
 			description: `Triggered AI exam generation for subject: ${subjectDoc?.name}`,
 		});
@@ -149,7 +154,7 @@ export const triggerExamGeneration = async (
 // 2. @desc Get Exams (Student sees available exams, Teacher sees created exams)
 // 	  @route GET /api/exams
 
-export const getExams = async (req: AuthRequest, res: Response) => {
+export const getExams = async (req: Request, res: Response) => {
 	try {
 		if (!req.user) {
 			return sendError(res, 401, "Authentication required");
@@ -159,9 +164,13 @@ export const getExams = async (req: AuthRequest, res: Response) => {
 		let query = {};
 
 		if (user.role === UserRole.STUDENT) {
-			query = { class: user.studentClass, isActive: true };
+			const studentClassId = await findStudentClassId(user.userId);
+			if (!studentClassId) {
+				return sendSuccess(res, 200, "Exams retrieved successfully", []);
+			}
+			query = { class: studentClassId, isActive: true };
 		} else if (user.role === UserRole.TEACHER) {
-			query = { teacher: user._id };
+			query = { teacher: user.userId };
 		} else if (user.role === UserRole.ADMIN) {
 			query = {};
 		} else {
@@ -186,7 +195,7 @@ export const getExams = async (req: AuthRequest, res: Response) => {
 // 3. @desc Get exam by ID
 //    @route GET /api/exams/:id
 
-export const getExamById = async (req: AuthRequest, res: Response) => {
+export const getExamById = async (req: Request, res: Response) => {
 	try {
 		if (!req.user) {
 			return sendError(res, 401, "Authentication required");
@@ -219,12 +228,10 @@ export const getExamById = async (req: AuthRequest, res: Response) => {
 
 		// 4. Security check. Optional but recommended: Ensure that students can only access exams for their class.
 		if (user.role === UserRole.STUDENT) {
+			const studentClassId = await findStudentClassId(user.userId);
 			const examClassId =
 				(exam.class as unknown as { _id?: unknown })._id ?? exam.class;
-			if (
-				!user.studentClass ||
-				examClassId.toString() !== user.studentClass.toString()
-			) {
+			if (!studentClassId || examClassId.toString() !== studentClassId) {
 				return sendError(res, 403, "You are not authorized to view this exam");
 			}
 		}
@@ -243,7 +250,7 @@ export const getExamById = async (req: AuthRequest, res: Response) => {
 //   @route PATCH /api/exams/:id/status
 //  @access Private (Teacher/Admin)
 
-export const toggleExamStatus = async (req: AuthRequest, res: Response) => {
+export const toggleExamStatus = async (req: Request, res: Response) => {
 	try {
 		const user = req.user;
 		if (!user) {
@@ -261,7 +268,7 @@ export const toggleExamStatus = async (req: AuthRequest, res: Response) => {
 		// Only the teacher who created the exam or an admin can toggle its status
 		if (
 			user.role !== UserRole.ADMIN &&
-			exam.teacher.toString() !== user._id.toString()
+			exam.teacher.toString() !== user.userId
 		) {
 			return sendError(
 				res,
@@ -273,7 +280,7 @@ export const toggleExamStatus = async (req: AuthRequest, res: Response) => {
 		exam.isActive = !exam.isActive;
 		await exam.save();
 		await logActivity({
-			userId: user._id,
+			userId: new mongoose.Types.ObjectId(user.userId),
 			action: ActivityAction.UPDATE_EXAM,
 			description: `Toggled exam status to ${
 				exam.isActive ? "Active" : "Inactive"
@@ -298,7 +305,7 @@ export const toggleExamStatus = async (req: AuthRequest, res: Response) => {
 // 5. @desc Submit & Auto-Grade Exam
 //   @route POST /api/exams/:id/submit
 
-export const submitExam = async (req: AuthRequest, res: Response) => {
+export const submitExam = async (req: Request, res: Response) => {
 	try {
 		if (!req.user) {
 			return sendError(res, 401, "Authentication required");
@@ -306,7 +313,8 @@ export const submitExam = async (req: AuthRequest, res: Response) => {
 		if (req.user.role !== UserRole.STUDENT) {
 			return sendError(res, 403, "Only students can submit exams");
 		}
-		if (!req.user.studentClass) {
+		const studentClassId = await findStudentClassId(req.user.userId);
+		if (!studentClassId) {
 			return sendError(res, 403, "No class is assigned to this student");
 		}
 
@@ -330,7 +338,7 @@ export const submitExam = async (req: AuthRequest, res: Response) => {
 
 		const examClassId =
 			(exam.class as unknown as { _id?: unknown })._id ?? exam.class;
-		if (examClassId.toString() !== req.user.studentClass.toString()) {
+		if (examClassId.toString() !== studentClassId) {
 			return sendError(res, 403, "You are not authorized to submit this exam");
 		}
 
@@ -350,9 +358,10 @@ export const submitExam = async (req: AuthRequest, res: Response) => {
 			}
 		}
 
+		const studentObjectId = new mongoose.Types.ObjectId(req.user.userId);
 		const existingSubmission = await ExamSubmission.findOne({
 			exam: examId,
-			student: req.user._id,
+			student: studentObjectId,
 		});
 		if (existingSubmission) {
 			return sendError(res, 409, "You have already submitted this exam");
@@ -378,13 +387,13 @@ export const submitExam = async (req: AuthRequest, res: Response) => {
 
 		const submission = await ExamSubmission.create({
 			exam: exam._id,
-			student: req.user._id,
+			student: studentObjectId,
 			answers: input.answers,
 			score,
 		});
 
 		await logActivity({
-			userId: req.user._id,
+			userId: studentObjectId,
 			action: ActivityAction.SUBMIT_EXAM,
 			description: `Submitted exam ID: ${exam._id} with score: ${score}/${totalPoints}`,
 			resourceType: "Exam",
@@ -426,7 +435,7 @@ export const submitExam = async (req: AuthRequest, res: Response) => {
 
 // 6. @desc Get Exam Result for a Student
 //   @route GET /api/exams/:id/result
-export const getExamResult = async (req: AuthRequest, res: Response) => {
+export const getExamResult = async (req: Request, res: Response) => {
 	try {
 		if (!req.user) {
 			return sendError(res, 401, "Authentication required");
@@ -442,7 +451,7 @@ export const getExamResult = async (req: AuthRequest, res: Response) => {
 
 		const submission = await ExamSubmission.findOne({
 			exam: examId,
-			student: req.user._id,
+			student: new mongoose.Types.ObjectId(req.user.userId),
 		}).populate(
 			"exam",
 			"title subject class duration dueDate questions.correctAnswer",

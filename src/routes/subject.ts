@@ -6,22 +6,28 @@ import {
 	getSubjectById,
 	updateSubject,
 } from "../controllers/subject.ts";
-import { authorize, protect } from "../middleware/auth.ts";
+import { authenticate } from "../middleware/authenticate.ts";
+import { authorize } from "../middleware/authorize.ts";
 import { UserRole } from "../models/user.ts";
 
 export const subjectRoutes = express.Router();
 
 // Create a new subject
-subjectRoutes.post("/", protect, authorize([UserRole.ADMIN]), createSubject);
+subjectRoutes.post("/", authenticate, authorize(UserRole.ADMIN), createSubject);
 
 // Get all subjects
-subjectRoutes.get("/", protect, getAllSubjects);
+subjectRoutes.get("/", authenticate, getAllSubjects);
 
 // Get a specific subject by ID
-subjectRoutes.get("/:id", protect, getSubjectById);
+subjectRoutes.get("/:id", authenticate, getSubjectById);
 
 // Update a specific subject by ID
-subjectRoutes.put	("/:id", protect, authorize([UserRole.ADMIN]), updateSubject);
+subjectRoutes.put("/:id", authenticate, authorize(UserRole.ADMIN), updateSubject);
 
 // Delete a specific subject by ID
-subjectRoutes.delete("/:id", protect, authorize([UserRole.ADMIN]), deleteSubject);
+subjectRoutes.delete(
+	"/:id",
+	authenticate,
+	authorize(UserRole.ADMIN),
+	deleteSubject,
+);

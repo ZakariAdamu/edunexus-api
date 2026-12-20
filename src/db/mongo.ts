@@ -100,6 +100,9 @@ export async function initializeMongoConnection() {
 			message: "MongoDB connected",
 			errorStack: null,
 		};
+
+		// ONE-TIME CLEANUP: Comment out after running once!
+		// await purgeLogsPriorToCurrentMonth();
 	} catch (error) {
 		const message =
 			error instanceof Error

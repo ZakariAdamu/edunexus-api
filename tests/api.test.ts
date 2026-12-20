@@ -63,6 +63,17 @@ vi.mock("../src/utils/jwt.ts", () => ({
 vi.mock("../src/models/user.ts", () => {
 	class MockUser {
 		_id = "507f1f77bcf86cd799439011";
+		name = "";
+		email = "";
+		role = "student";
+		isActive = true;
+		isVerified = false;
+
+		constructor(user: Record<string, unknown> = {}) {
+			Object.assign(this, user);
+		}
+
+		async save() {}
 	}
 	const MockUserModel = Object.assign(MockUser, {
 		findById: mocks.findUserById,
@@ -154,6 +165,7 @@ vi.mock("inngest/express", () => ({
 }));
 
 import { createApp } from "../src/app.ts";
+import { signupSchema } from "../src/schemas/user.schema.ts";
 import { generateVerificationCode } from "../src/utils/verificationCode.ts";
 
 const app = createApp();
@@ -241,6 +253,46 @@ describe("EduNexus critical API behavior", () => {
 
 		expect(response.body.status).toBe("error");
 		expect(response.body.message).toBe("Validation error");
+	});
+
+	it("defaults an omitted registration role to student", () => {
+		const payload = signupSchema.parse({
+			name: "Alex Morgan",
+			email: "alex.morgan@example.com",
+			password: "Example123!",
+			confirmPassword: "Example123!",
+		});
+
+		expect(payload.role).toBe("student");
+	});
+
+	it("allows public student registration without accepting a role override", async () => {
+		mocks.findOneUser.mockResolvedValue(null);
+
+		const response = await request(app)
+			.post("/api/users/self-register")
+			.send({
+				name: "Alex Morgan",
+				email: "alex.morgan@example.com",
+				password: "Example123!",
+				confirmPassword: "Example123!",
+				role: "admin",
+			})
+			.expect(201);
+
+		expect(response.body.data.user.role).toBe("student");
+	});
+
+	it("returns the authenticated user's safe profile from /me", async () => {
+		authenticatedAdminCookie();
+
+		const response = await request(app)
+			.get("/api/users/me")
+			.set("Cookie", "accessToken=valid-token")
+			.expect(200);
+
+		expect(response.body.data.user.name).toBe("Test Admin");
+		expect(response.body.data.user.role).toBe("admin");
 	});
 
 	it("creates a valid class for an authenticated admin", async () => {

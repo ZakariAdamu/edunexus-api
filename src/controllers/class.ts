@@ -1,8 +1,8 @@
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import * as z from "zod";
+import mongoose from "mongoose";
 
 import { sendError, sendSuccess } from "../lib/response.ts";
-import type { AuthRequest } from "../middleware/auth.ts";
 import { logActivity } from "../services/activityLog.service.ts";
 import { ActivityAction } from "../models/activityLogs.ts";
 import Class from "../models/class.ts";
@@ -16,7 +16,7 @@ async function validateStudentRoster(studentIds: string[]) {
 	const students = await User.find({
 		_id: { $in: uniqueIds },
 		role: UserRole.STUDENT,
-		isActive: true,
+		status: "ACTIVE",
 	});
 	if (students.length !== uniqueIds.length) {
 		throw new Error("One or more students are invalid or inactive.");
@@ -46,7 +46,7 @@ async function validateClassReferences(
 
 	if (classTeacherId) {
 		const teacher = await User.findById(classTeacherId);
-		if (!teacher || teacher.role !== UserRole.TEACHER || !teacher.isActive) {
+		if (!teacher || teacher.role !== UserRole.TEACHER || teacher.status !== "ACTIVE") {
 			throw new Error("Class teacher must be an active teacher.");
 		}
 	}
@@ -55,7 +55,7 @@ async function validateClassReferences(
 // @desc    1. Create a new class
 // @route   POST /api/classes
 // @access  Private/Admin
-export const createClass = async (req: AuthRequest, res: Response) => {
+export const createClass = async (req: Request, res: Response) => {
 	try {
 		const { name, academicYear, classTeacher, subjects, students, capacity } =
 			createClassSchema.parse(req.body);
@@ -88,15 +88,9 @@ export const createClass = async (req: AuthRequest, res: Response) => {
 			capacity,
 		});
 
-		if (studentIds.length > 0) {
-			await User.updateMany(
-				{ _id: { $in: studentIds } },
-				{ $set: { studentClass: newClass._id } },
-			);
-		}
 
 		await logActivity({
-			userId: req.user._id,
+			userId: new mongoose.Types.ObjectId(req.user.userId),
 			action: ActivityAction.CREATE_CLASS,
 			description: `Created class: ${newClass.name}`,
 		});
@@ -119,7 +113,7 @@ export const createClass = async (req: AuthRequest, res: Response) => {
 // @desc    2. Get all classes
 // @route   GET /api/classes
 // @access  Private/Admin
-export const getAllClasses = async (req: AuthRequest, res: Response) => {
+export const getAllClasses = async (req: Request, res: Response) => {
 	try {
 		const page = parseInt(req.query.page as string) || 1;
 		const limit = parseInt(req.query.limit as string) || 10;
@@ -160,7 +154,7 @@ export const getAllClasses = async (req: AuthRequest, res: Response) => {
 // @desc    3. Get a single class by ID
 // @route   GET /api/classes/:id
 // @access  Private/Admin
-export const getClassById = async (req: AuthRequest, res: Response) => {
+export const getClassById = async (req: Request, res: Response) => {
 	try {
 		const { id } = req.params;
 
@@ -190,7 +184,7 @@ export const getClassById = async (req: AuthRequest, res: Response) => {
 // @desc    4. Update a class by ID
 // @route   PUT /api/classes/:id
 // @access  Private/Admin
-export const updateClass = async (req: AuthRequest, res: Response) => {
+export const updateClass = async (req: Request, res: Response) => {
 	try {
 		const { id } = req.params;
 		const { name, academicYear, classTeacher, subjects, students, capacity } =
@@ -220,13 +214,6 @@ export const updateClass = async (req: AuthRequest, res: Response) => {
 			return sendError(res, 404, "Class not found");
 		}
 
-		const previousStudentIds = (previousClass.students ?? []).map((value) =>
-			value.toString(),
-		);
-		const removedStudentIds = previousStudentIds.filter(
-			(studentId) => !studentIds.includes(studentId),
-		);
-
 		const updatedClass = await Class.findByIdAndUpdate(
 			id,
 			{
@@ -247,21 +234,9 @@ export const updateClass = async (req: AuthRequest, res: Response) => {
 			return sendError(res, 404, "Class not found");
 		}
 
-		if (studentIds.length > 0) {
-			await User.updateMany(
-				{ _id: { $in: studentIds } },
-				{ $set: { studentClass: updatedClass._id } },
-			);
-		}
-		if (removedStudentIds.length > 0) {
-			await User.updateMany(
-				{ _id: { $in: removedStudentIds } },
-				{ $unset: { studentClass: 1 } },
-			);
-		}
 
 		await logActivity({
-			userId: req.user._id,
+			userId: new mongoose.Types.ObjectId(req.user.userId),
 			action: ActivityAction.UPDATE_CLASS,
 			description: `Updated class: ${updatedClass.name}`,
 		});
@@ -284,7 +259,7 @@ export const updateClass = async (req: AuthRequest, res: Response) => {
 // @desc    5. Delete a class by ID
 // @route   DELETE /api/classes/:id
 // @access  Private/Admin
-export const deleteClass = async (req: AuthRequest, res: Response) => {
+export const deleteClass = async (req: Request, res: Response) => {
 	try {
 		const { id } = req.params;
 
@@ -298,18 +273,9 @@ export const deleteClass = async (req: AuthRequest, res: Response) => {
 			return sendError(res, 404, "Class not found");
 		}
 
-		const studentIds = (classDoc.students ?? []).map((value) =>
-			value.toString(),
-		);
-		if (studentIds.length > 0) {
-			await User.updateMany(
-				{ _id: { $in: studentIds }, studentClass: classDoc._id },
-				{ $unset: { studentClass: 1 } },
-			);
-		}
 
 		await logActivity({
-			userId: req.user._id,
+			userId: new mongoose.Types.ObjectId(req.user.userId),
 			action: ActivityAction.DELETE_CLASS,
 			description: `Deleted class: ${classDoc.name}`,
 		});

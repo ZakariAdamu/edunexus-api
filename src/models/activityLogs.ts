@@ -2,6 +2,8 @@ import type { Document, Types } from "mongoose";
 import mongoose, { Schema } from "mongoose";
 
 export enum ActivityAction {
+	CREATE_BOOTSTRAP_ADMIN = "CREATE_BOOTSTRAP_ADMIN",
+	BOOTSTRAP_ADMIN_LOGIN = "BOOTSTRAP_ADMIN_LOGIN",
 	CREATE_USER = "CREATE_USER",
 	UPDATE_USER = "UPDATE_USER",
 	DELETE_USER = "DELETE_USER",

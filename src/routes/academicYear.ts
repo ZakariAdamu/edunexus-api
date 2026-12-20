@@ -7,7 +7,8 @@ import {
 	getCurrentAcademicYear,
 	updateAcademicYear,
 } from "../controllers/academicYear.ts";
-import { authorize, protect } from "../middleware/auth.ts";
+import { authenticate } from "../middleware/authenticate.ts";
+import { authorize } from "../middleware/authorize.ts";
 import { UserRole } from "../models/user.ts";
 
 const academicYearRoutes = express.Router();
@@ -15,32 +16,32 @@ const academicYearRoutes = express.Router();
 // Create a new academic year
 academicYearRoutes.post(
 	"/",
-	protect,
-	authorize([UserRole.ADMIN, UserRole.TEACHER]),
+	authenticate,
+	authorize(UserRole.ADMIN, UserRole.TEACHER),
 	createAcademicYear,
 );
 // Get the current academic year
-academicYearRoutes.get("/current", protect, getCurrentAcademicYear);
+academicYearRoutes.get("/current", authenticate, getCurrentAcademicYear);
 
 // Get all academic years
-academicYearRoutes.get("/", protect, getAcademicYears);
+academicYearRoutes.get("/", authenticate, getAcademicYears);
 
 // Get a specific academic year by ID
-academicYearRoutes.get("/:id", protect, getAcademicYearById);
+academicYearRoutes.get("/:id", authenticate, getAcademicYearById);
 
 // Update a specific academic year by ID
 academicYearRoutes.put(
 	"/:id",
-	protect,
-	authorize([UserRole.ADMIN, UserRole.TEACHER]),
+	authenticate,
+	authorize(UserRole.ADMIN, UserRole.TEACHER),
 	updateAcademicYear,
 );
 
 // Delete a specific academic year by ID
 academicYearRoutes.delete(
 	"/:id",
-	protect,
-	authorize([UserRole.ADMIN]),
+	authenticate,
+	authorize(UserRole.ADMIN),
 	deleteAcademicYear,
 );
 

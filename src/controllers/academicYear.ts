@@ -1,9 +1,8 @@
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import * as z from "zod";
 import mongoose from "mongoose";
 
 import { sendError, sendSuccess } from "../lib/response.ts";
-import type { AuthRequest } from "../middleware/auth.ts";
 import { logActivity } from "../services/activityLog.service.ts";
 import { ActivityAction } from "../models/activityLogs.ts";
 import academicYear, { type IAcademicYear } from "../models/academicYear.ts";
@@ -15,7 +14,7 @@ import {
 // @desc    1. Create a new academic year
 // @route   POST /api/academic-years
 // @access  Private/Admin
-export const createAcademicYear = async (req: AuthRequest, res: Response) => {
+export const createAcademicYear = async (req: Request, res: Response) => {
 	try {
 		const { name, fromYear, toYear, isCurrent } =
 			createAcademicYearSchema.parse(req.body);
@@ -51,7 +50,7 @@ export const createAcademicYear = async (req: AuthRequest, res: Response) => {
 		});
 		await newAcademicYear.save();
 		await logActivity({
-			userId: req.user._id,
+			userId: new mongoose.Types.ObjectId(req.user.userId),
 			action: ActivityAction.CREATE_ACADEMIC_YEAR,
 			description: `Academic year ${newAcademicYear.name} created`,
 			resourceType: "AcademicYear",
@@ -84,7 +83,7 @@ export const createAcademicYear = async (req: AuthRequest, res: Response) => {
 // @route   GET /api/academic-years/current
 // @access  Private
 export const getCurrentAcademicYear = async (
-	req: AuthRequest,
+	req: Request,
 	res: Response,
 ) => {
 	try {
@@ -112,7 +111,7 @@ export const getCurrentAcademicYear = async (
 // @desc    3. Update an academic year
 // @route   PUT /api/academic-years/:id
 // @access  Private/Admin
-export const updateAcademicYear = async (req: AuthRequest, res: Response) => {
+export const updateAcademicYear = async (req: Request, res: Response) => {
 	try {
 		const { id } = req.params;
 		const updates = updateAcademicYearSchema.parse(req.body);
@@ -164,7 +163,7 @@ export const updateAcademicYear = async (req: AuthRequest, res: Response) => {
 		}
 
 		await logActivity({
-			userId: req.user._id,
+			userId: new mongoose.Types.ObjectId(req.user.userId),
 			action: ActivityAction.UPDATE_ACADEMIC_YEAR,
 			description: `Academic year ${academicYearToUpdate.name} updated`,
 			resourceType: "AcademicYear",
@@ -197,7 +196,7 @@ export const updateAcademicYear = async (req: AuthRequest, res: Response) => {
 // @desc    4. Get all academic years (Paginated & Searchable)
 // @route   GET /api/academic-years
 // @access  Private
-export const getAcademicYears = async (req: AuthRequest, res: Response) => {
+export const getAcademicYears = async (req: Request, res: Response) => {
 	try {
 		const page = parseInt(req.query.page as string) || 1;
 		const limit = parseInt(req.query.limit as string) || 10;
@@ -238,7 +237,7 @@ export const getAcademicYears = async (req: AuthRequest, res: Response) => {
 // @desc    5. Get an academic year by ID
 // @route   GET /api/academic-years/:id
 // @access  Private
-export const getAcademicYearById = async (req: AuthRequest, res: Response) => {
+export const getAcademicYearById = async (req: Request, res: Response) => {
 	try {
 		const { id } = req.params;
 
@@ -267,7 +266,7 @@ export const getAcademicYearById = async (req: AuthRequest, res: Response) => {
 // @desc    6. Delete an academic year by ID
 // @route   DELETE /api/academic-years/:id
 // @access  Private/Admin
-export const deleteAcademicYear = async (req: AuthRequest, res: Response) => {
+export const deleteAcademicYear = async (req: Request, res: Response) => {
 	try {
 		const { id } = req.params;
 
@@ -286,7 +285,7 @@ export const deleteAcademicYear = async (req: AuthRequest, res: Response) => {
 		await academicYearToDelete.deleteOne();
 
 		await logActivity({
-			userId: req.user._id,
+			userId: new mongoose.Types.ObjectId(req.user.userId),
 			action: ActivityAction.DELETE_ACADEMIC_YEAR,
 			description: `Academic year ${academicYearToDelete.name} deleted`,
 			resourceType: "AcademicYear",
