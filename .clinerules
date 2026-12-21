@@ -1,0 +1,7 @@
+# Project Architecture Rules
+
+- Monorepo/Fullstack: Next.js (App Router, TypeScript, Tailwind, shadcn/ui) + Express/Mongoose backend.
+- Multi-Tenancy: Every tenant-scoped model and query MUST enforce `tenantId` isolation. Never allow cross-tenant data access.
+- Auth: HttpOnly cookies (`accessToken` + rotating `refreshToken` stored in MongoDB `RefreshSession`).
+- Validation: Use Zod schemas on both Next.js forms and Express `validate()` middleware.
+- Package Manager: Always use `pnpm` (never `npm` or `yarn`).
