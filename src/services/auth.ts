@@ -24,6 +24,8 @@ const generateOpaqueToken = (): string =>
 // 1. BOOTSTRAP ADMIN: This is a one-time function to create the initial Admin account.
 // ============================================================================
 export const bootstrapAdmin = async (
+	firstName: string,
+	lastName: string,
 	email: string,
 	password: string,
 	bootstrapSecret: string,
@@ -52,6 +54,8 @@ export const bootstrapAdmin = async (
 	// Hash password using Argon2id.
 	// Create initial Admin.
 	const admin = await User.create({
+		firstName: firstName.toLowerCase().trim(),
+		lastName: lastName.toLowerCase().trim(),
 		email: email.toLowerCase().trim(),
 		passwordHash: await argon2.hash(password, {
 			type: argon2.argon2id,
@@ -68,6 +72,7 @@ export const bootstrapAdmin = async (
 		resourceType: "User",
 		resourceId: admin._id.toString(),
 		metadata: {
+			fullName: admin.firstName + admin.lastName,
 			email: admin.email,
 			role: admin.role,
 			ip: metadata.ipAddress,
@@ -312,6 +317,8 @@ export const getAuthenticatedUser = async (userId: string) => {
 
 	return {
 		id: user._id,
+		firstName: user.firstName,
+		lastName: user.lastName,
 		email: user.email,
 		role: user.role,
 		permission: user.permissions,

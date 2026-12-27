@@ -6,10 +6,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import compression from "compression";
 import rateLimit from "express-rate-limit";
-import express, {
-	type Request,
-	type Response,
-} from "express";
+import express, { type Request, type Response } from "express";
 import helmet from "helmet";
 import morgan from "morgan";
 import { env } from "./config/env.ts";
@@ -37,6 +34,10 @@ import swaggerUi from "swagger-ui-express";
 
 export function createApp() {
 	const app = express();
+	// Pretty-print JSON responses with 2 spaces (recommended for development only)
+	if (process.env.NODE_ENV !== "production") {
+		app.set("json spaces", 2);
+	}
 	app.disable("x-powered-by");
 	app.set("trust proxy", 1);
 	app.set("port", env.port);

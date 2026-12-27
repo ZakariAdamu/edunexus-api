@@ -31,7 +31,7 @@ export const getDashboardStats = async (req: Request, res: Response) => {
 			user.role === UserRole.ADMIN ? {} : { user: userObjectId };
 		const recentActivities = await ActivityLog.find(activityQuery)
 			.sort({ createdAt: -1 })
-			.limit(5)
+			// .limit(5)
 			.populate("user", "email role");
 
 		const formattedActivity = recentActivities.map((activity) => {

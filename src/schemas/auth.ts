@@ -1,6 +1,14 @@
 import { z } from "zod";
 
 export const bootstrapSchema = z.object({
+	firstName: z
+		.string({ message: "First name is required." })
+		.trim()
+		.min(1, "First name cannot be empty."),
+	lastName: z
+		.string({ message: "Last name is required." })
+		.trim()
+		.min(1, "Last name cannot be empty."),
 	email: z
 		.email("Please provide a valid email address.")
 		.trim()

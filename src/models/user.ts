@@ -6,6 +6,8 @@ export { UserRole, Permission };
 export type UserStatus = "ACTIVE" | "PENDING_INVITE" | "SUSPENDED";
 
 export interface IUser extends Document {
+	firstName: string;
+	lastName: string;
 	email: string;
 	passwordHash: string;
 	role: UserRole;
@@ -19,6 +21,18 @@ export interface IUser extends Document {
 
 const userSchema = new Schema<IUser>(
 	{
+		firstName: {
+			type: String,
+			required: true,
+			lowercase: true,
+			trim: true,
+		},
+		lastName: {
+			type: String,
+			required: true,
+			lowercase: true,
+			trim: true,
+		},
 		email: {
 			type: String,
 			required: true,
