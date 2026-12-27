@@ -11,19 +11,16 @@ import mongoose from "mongoose";
 
 const isProd = process.env.NODE_ENV === "production";
 
-const accessCookieOptions: CookieOptions = {
+export const getCookieOptions = (maxAgeMs: number): CookieOptions => ({
 	httpOnly: true,
 	secure: isProd,
-	sameSite: "strict",
-	maxAge: 15 * 60 * 1000, // 15 minutes
-};
-
-const refreshCookieOptions: CookieOptions = {
-	httpOnly: true,
-	secure: isProd,
-	sameSite: "strict",
-	maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-};
+	sameSite: isProd ? "none" : "lax",
+	maxAge: maxAgeMs,
+	// Share cookie across subdomains (e.g., ".yourdomain.com") if ROOT_DOMAIN is set
+	...(isProd && process.env.ROOT_DOMAIN
+		? { domain: `.${process.env.ROOT_DOMAIN}` }
+		: {}),
+});
 
 // POST /api/auth/bootstrap: create your first & only Bootstrap Admin
 export const bootstrap = async (
@@ -32,7 +29,7 @@ export const bootstrap = async (
 	next: NextFunction,
 ) => {
 	try {
-		const { email, password, bootstrapSecret } = req.body;
+		const { firstName, lastName, email, password, bootstrapSecret } = req.body;
 
 		const metadata = {
 			userAgent: req.get("user-agent"),
@@ -40,6 +37,8 @@ export const bootstrap = async (
 		};
 
 		const admin = await bootstrapAdmin(
+			firstName,
+			lastName,
 			email,
 			password,
 			bootstrapSecret,
@@ -74,8 +73,12 @@ export const login = async (
 			metadata,
 		);
 
-		res.cookie("accessToken", accessToken, accessCookieOptions);
-		res.cookie("refreshToken", refreshToken, refreshCookieOptions);
+		res.cookie("accessToken", accessToken, getCookieOptions(15 * 60 * 1000));
+		res.cookie(
+			"refreshToken",
+			refreshToken,
+			getCookieOptions(7 * 24 * 60 * 60 * 1000),
+		);
 
 		return res.status(200).json({
 			message: "Login successful.",
@@ -133,8 +136,16 @@ export const refresh = async (
 			metadata,
 		);
 
-		res.cookie("accessToken", accessToken, accessCookieOptions);
-		res.cookie("refreshToken", refreshToken, refreshCookieOptions);
+		res.cookie(
+			"accessToken",
+			accessToken,
+			getCookieOptions(15 * 60 * 60 * 1000),
+		);
+		res.cookie(
+			"refreshToken",
+			refreshToken,
+			getCookieOptions(7 * 24 * 60 * 60 * 1000),
+		);
 
 		return res.status(200).json({ message: "Session refreshed." });
 	} catch (error) {

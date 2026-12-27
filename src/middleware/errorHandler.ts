@@ -1,39 +1,54 @@
 import type { Request, Response } from "express";
 import mongoose from "mongoose";
 import { isHttpError } from "../lib/http-error.ts";
-import { sendError } from "../lib/response.ts";
 
-export const errorHandler = (err: Error, req: Request, res: Response) => {
-	// 1. Custom application errors with explicit status codes
+export const errorHandler = (err: unknown, req: Request, res: Response) => {
+	// 1. Handle HttpError instances cleanly
 	if (isHttpError(err)) {
-		return sendError(res, err.statusCode, err.message, err.details);
+		return res.status(err.statusCode).json({
+			status: "error",
+			message: err.message,
+			...(err.details !== undefined && { details: err.details }),
+		});
 	}
 
-	// 2. Mongoose invalid ObjectId (e.g., malformed /:id param)
+	// 2. Mongoose invalid ObjectId
 	if (err instanceof mongoose.Error.CastError) {
-		return sendError(res, 400, `Invalid ${err.path}: ${err.value}`);
+		return res.status(400).json({
+			status: "error",
+			message: `Invalid ${err.path}: ${err.value}`,
+		});
 	}
 
-	// 3. Mongoose schema validation error
+	// 3. Mongoose validation error
 	if (err instanceof mongoose.Error.ValidationError) {
-		const errors = Object.values(err.errors).map((e) => e.message);
-		return sendError(res, 400, "Database validation failed.", { errors });
+		const details = Object.values(err.errors).map((e) => e.message);
+		return res.status(400).json({
+			status: "error",
+			message: "Database validation failed.",
+			details,
+		});
 	}
 
-	// 4. MongoDB duplicate key error (e.g., unique email conflict)
-	if ((err as any).code === 11000) {
+	// 4. MongoDB duplicate key error
+	if (typeof err === "object" && err !== null && (err as any).code === 11000) {
 		const field = Object.keys((err as any).keyPattern || {})[0] || "field";
-		return sendError(res, 409, `An account with that ${field} already exists.`);
+		return res.status(409).json({
+			status: "error",
+			message: `An account with that ${field} already exists.`,
+		});
 	}
 
-	// 5. Fallback for standard Error instances thrown in services
+	// 5. Fallback 500 JSON error (prevents HTML error pages)
 	console.error("Unhandled Error:", err);
+	const fallbackMessage =
+		err instanceof Error ? err.message : "Internal server error.";
 
-	return sendError(
-		res,
-		500,
-		process.env.NODE_ENV === "production"
-			? "Internal server error."
-			: err.message || "Internal server error.",
-	);
+	return res.status(500).json({
+		status: "error",
+		message:
+			process.env.NODE_ENV === "production"
+				? "Internal server error."
+				: fallbackMessage,
+	});
 };
